@@ -2,17 +2,17 @@
 
 把截图或位图在自己的电脑上重绘为可编辑的 SVG。TraceOn Studio 使用百度 Unlimited-SVG、Tauri 2、React 19 和 Python 3.12。图片、推理、编辑、剪贴板和导出均在本机完成。应用采用 MIT 协议。
 
-## 在这台 Windows 电脑打开
+## 下载 Windows x64 版
 
-双击项目顶层的 **启动 TraceOn Studio** 快捷方式。它显式使用项目的 `data/`，其中已准备好独立 Python、CUDA 推理环境和模型。选一张示例图，点击 **开始本地转矢量**。这套运行时与模型使用配置时的绝对路径。
+从发行页的 **Assets** 下载文件。普通安装请选择 `-setup.exe`，使用 Windows Installer 部署可选择 `.msi`。便携版请选择 `-portable.zip`，解压整个目录后双击 `TraceOn Studio.exe`。[下载最新发行版](https://github.com/xuxufei12/traceon-studio/releases/latest)
 
-对外分发时请复制完整的 `release/windows-x64/`。直接打开其中的 [TraceOn Studio.exe](release/windows-x64/TraceOn%20Studio.exe) 会使用可执行文件旁的 `data/`，首次启动进入配置向导。开发时可以在 `traceon-portable.flag` 中显式填写一行 `relative=../../data`，或者通过 `--data-dir` 传入绝对路径。
+本次 Windows 发行件尚未签名。可用 PowerShell 的 `Get-FileHash -Algorithm SHA256 -LiteralPath "下载的文件名"` 与同一发行页的 `SHA256SUMS.txt` 核对。
 
-关闭主窗口会默认退出程序并释放模型。需要后台截图时，在设置中打开 **关闭窗口时最小化到托盘**。再次打开程序会聚焦现有窗口，托盘菜单也可以完全退出。安装文件和本机实测结果分别见 [Windows 安装包目录](release/installers/) 和 [验收记录](docs/验收记录.md)。
+关闭主窗口会默认退出程序并释放模型。需要后台截图时，在设置中打开 **关闭窗口时最小化到托盘**。再次打开程序会聚焦现有窗口，托盘菜单也可以完全退出。[Windows 实测记录](docs/验收记录.md)
 
-## 在其他电脑安装
+## 首次使用
 
-1. 在 Windows 双击 NSIS 安装程序或 MSI。在 macOS 打开对应架构的 DMG，将应用拖入“应用程序”。发布构建目标为 Windows x64、Apple Silicon 和 Intel Mac。各平台的实际验收情况见项目验收记录。
+1. 在 Windows 运行安装程序，或解压便携包并打开 `TraceOn Studio.exe`。本次发行提供 Windows x64 下载。macOS 开发者可从源码为 Apple Silicon 或 Intel Mac 构建 DMG，详见下文“开发与验证”。
 2. 启动图形向导查看硬件档位。初始化前可选空间充足的数据目录。点击 **一键初始化运行时**，应用会用内置 uv 安装 Python 和本机适用的 PyTorch。可选官方、清华或阿里云镜像。
 3. 从 ModelScope 或 Hugging Face 下载约 6.7 GB 的模型，或导入含有官方权重的本地目录。下载中断后自动从断点重试，最多五次。Windows 检出的 CRLF 文本也可验证。模型目录需要可写，以便备份并应用设备补丁。量化直接读取原始分片。模型管理可查看并清理旧版本的量化缓存。
 4. 配置完成后可断网使用。完全隔离的电脑可以先在同平台、相同路径准备应用数据与运行时，再离线导入权重。**仅有模型文件时仍需先准备运行环境。**
@@ -56,6 +56,8 @@
 
 普通安装版默认在 Windows 的 `%LOCALAPPDATA%/TraceOnStudio` 或 macOS 的 `~/Library/Application Support/TraceOnStudio` 下保存 `runtime/`、`models/baidu--Unlimited-SVG/`、`cache/`、`history/` 和设置。模型管理支持选择其他磁盘，迁移会校验新副本后切换绑定并保留原目录。安装包仅随附 uv、桌面程序和 Sidecar 源码。
 
+Windows 便携版默认使用可执行文件旁的 `data/`。已配置的本机开发工作区可用顶层的 **启动 TraceOn Studio** 快捷方式打开项目数据，也可通过 `--data-dir` 显式指定绝对路径。开发调试时可以在 `traceon-portable.flag` 中填写一行 `relative=../../data`。
+
 ## 开发与验证
 
 准备 Node.js 22+、Python 3.12、稳定版 Rust，以及 Windows 的 MSVC C++ 工具与 Windows SDK，或 macOS 的 Xcode Command Line Tools。仓库锁定 npm 和 Cargo 依赖。
@@ -92,7 +94,7 @@ npm run desktop:build
 
 TraceOn Studio is an MIT-licensed native desktop workspace for turning bitmap images and screen selections into editable SVGs with Baidu Unlimited-SVG. Inference runs locally. Setup installs a private Python environment with the bundled uv executable. Choose ModelScope, Hugging Face or an existing verified model directory. After setup, importing, inference, editing and exporting work offline.
 
-**Quick start.** Open the Windows installer or the DMG built for your Mac. Follow the hardware, runtime and weights steps. On this prepared computer, use the shortcut at the project root to open the configured model. The distributed portable executable uses its adjacent `data/` folder. Import an image or choose a bitmap sample, then click the generation button. For screen selections use Alt+Shift+V on Windows or Cmd+Shift+V on macOS. Closing the window exits by default. Enable close-to-tray in Settings to keep the service available in the background.
+**Quick start.** Download the Windows x64 setup executable, MSI or portable ZIP. Extract the entire portable ZIP before launching the application. Follow the setup wizard to install the private runtime and download or import the model. Pick a bitmap sample, then click the generation button. Use Alt+Shift+V on Windows or Cmd+Shift+V on macOS for screen selections. Closing the window exits by default. Enable close-to-tray in Settings to keep the service available in the background. [Download the latest release](https://github.com/xuxufei12/traceon-studio/releases/latest)
 
 **Hardware.** NVIDIA systems start on CUDA. Low-memory GPUs use decoder-only NF4, with a hybrid CPU vision / GPU decoder mode for memory pressure. Apple Silicon uses MPS. CPU inference uses physical cores. The desktop exposes device, precision, token limit and idle unloading controls. The pinned Intel Mac fallback uses the last applicable CPython 3.12 x86-64 PyTorch wheel.
 
