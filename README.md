@@ -4,11 +4,19 @@
 
 ## 下载 Windows x64 版
 
-从发行页的 **Assets** 下载文件。普通安装请选择 `-setup.exe`，使用 Windows Installer 部署可选择 `.msi`。便携版请选择 `-portable.zip`，解压整个目录后双击 `TraceOn Studio.exe`。[下载最新发行版](https://github.com/xuxufei12/traceon-studio/releases/latest)
+普通安装可直接下载 1.0.0 的 Windows x64 安装程序。便携版需要解压整个目录，再打开 `TraceOn Studio.exe`。[下载安装程序（EXE）](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/TraceOn-Studio-1.0.0-windows-x64-setup.exe) · [便携 ZIP](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/TraceOn-Studio-1.0.0-windows-x64-portable.zip) · [MSI](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/TraceOn-Studio-1.0.0-windows-x64.msi) · [最新发行版](https://github.com/xuxufei12/traceon-studio/releases/latest)
 
-本次 Windows 发行件尚未签名。可用 PowerShell 的 `Get-FileHash -Algorithm SHA256 -LiteralPath "下载的文件名"` 与同一发行页的 `SHA256SUMS.txt` 核对。
+代码签名证书正在申请，1.0.0 的 Windows 发行文件目前未签名。Windows 或浏览器可能显示 SmartScreen 提示，是否打开由使用者确认。下载后可用 PowerShell 的 `Get-FileHash -Algorithm SHA256 -LiteralPath "下载的文件名"` 与同名文件的校验值核对。[1.0.0 校验清单](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/SHA256SUMS.txt) · [本次 Defender 扫描记录](docs/验收记录.md#公开下载与扫描) · [微软的 SmartScreen 说明](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
 
 关闭主窗口会默认退出程序并释放模型。需要后台截图时，在设置中打开 **关闭窗口时最小化到托盘**。再次打开程序会聚焦现有窗口，托盘菜单也可以完全退出。[Windows 实测记录](docs/验收记录.md)
+
+### 用 Codex 或其他智能体下载
+
+把仓库链接发给智能体时，可以这样写。
+
+> 请从 https://github.com/xuxufei12/traceon-studio 下载最新版 Windows x64 安装包，核对 SHA-256，然后告诉我文件保存在哪里。
+
+GitHub 提供无需登录的发行信息 JSON。在 `assets` 数组中，普通安装包名称以 `-windows-x64-setup.exe` 结尾，便携版以 `-windows-x64-portable.zip` 结尾。使用对应附件的 `browser_download_url` 下载，将本地文件的 SHA-256 与 `digest` 比对。两者一致后即可告知保存位置，由用户打开文件。[读取最新发行信息（JSON）](https://api.github.com/repos/xuxufei12/traceon-studio/releases/latest)
 
 ## 首次使用
 
