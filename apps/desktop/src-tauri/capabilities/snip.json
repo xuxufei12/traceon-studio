@@ -1,0 +1,6 @@
+{
+  "identifier": "snip",
+  "description": "Screenshot selection window",
+  "windows": ["snip-overlay"],
+  "permissions": ["core:default"]
+}

@@ -1,0 +1,98 @@
+# TraceOn Studio
+
+把截图或位图在自己的电脑上重绘为可编辑的 SVG。TraceOn Studio 使用百度 Unlimited-SVG、Tauri 2、React 19 和 Python 3.12。图片、推理、编辑、剪贴板和导出均在本机完成。应用采用 MIT 协议。
+
+## 在这台 Windows 电脑打开
+
+双击项目顶层的 **启动 TraceOn Studio** 快捷方式，或直接打开 [TraceOn Studio.exe](release/windows-x64/TraceOn%20Studio.exe)。这份便携工作台使用项目的 `data/`，其中已准备好独立 Python、CUDA 推理环境和模型。选一张示例图，点击 **开始本地转矢量**。将项目保留在配置时的位置，Python 虚拟环境和已绑定的模型路径使用绝对路径。
+
+[Windows 安装包目录](release/installers/) 提供独立安装版。关闭主窗口会收起到托盘。点托盘中的 **退出** 或设置里的 **退出应用** 会同时结束本机推理服务。GPU 和 CPU 协同模式的速度、显存及实际生成的 SVG 收录在[验收记录](docs/验收记录.md)。
+
+## 在其他电脑安装
+
+1. 在 Windows 双击 NSIS 安装程序或 MSI。在 macOS 打开对应架构的 DMG，将应用拖入“应用程序”。发布构建目标为 Windows x64、Apple Silicon 和 Intel Mac。各平台的实际验收情况见项目验收记录。
+2. 启动图形向导查看硬件档位。初始化前可选空间充足的数据目录。点击 **一键初始化运行时**，应用会用内置 uv 安装 Python 和本机适用的 PyTorch。可选官方、清华或阿里云镜像。
+3. 从 ModelScope 或 Hugging Face 下载约 6.7 GB 的模型，或选择含有完整官方权重的本地目录。支持暂停和断点续传。导入的目录需要可写，以便保留并应用设备补丁。量化首次加载还需要约 6.7 GB 的兼容缓存。建议为 Windows CUDA 环境、权重、缓存和导出留出至少 25 GB 空间。
+4. 配置完成后可断网使用。完全隔离的电脑可以先在同平台、相同路径准备应用数据与运行时，再离线导入权重。**仅有模型文件时仍需先准备运行环境。**
+
+## 本机推理档位
+
+| 硬件 | 默认策略 |
+| --- | --- |
+| NVIDIA ≥12 GB | CUDA BF16，旧卡按能力回退 FP16 |
+| NVIDIA 8–10 GB | CUDA NF4，视觉模块和输出头保留浮点精度 |
+| NVIDIA 低于 8 GB | 先尝试 CUDA 4-bit。显存不足时由 CPU 编码图像、GPU 解码，自动设备模式还可回退 CPU |
+| Apple Silicon，约 16 GB 及以上 | MPS，macOS 14+ 优先 BF16，按支持情况回退 FP16 |
+| Apple Silicon，8 GB | MPS FP16，默认 12000 tokens，建议关闭其他大内存应用 |
+| 无 CUDA / Intel Mac | CPU 多线程，FP32 或节省内存的 BF16 |
+
+在 **设置 → 显存策略** 可固定 CPU 视觉编码与 GPU 4-bit 解码。长文本和复杂图形会显著增加耗时与内存。默认空闲 10 分钟自动卸载，也可手动点击顶部的内存按钮。Windows NVIDIA 默认使用 PyTorch 2.6.0 / cu126。Intel Mac 的兼容分支使用 PyTorch 2.2.2、torchvision 0.17.2 与 NumPy 1.x。官方 PyTorch 2.6 的 macOS 二进制面向 Apple Silicon。[PyTorch 2.6 文件](https://pypi.org/project/torch/2.6.0/#files) · [Intel Mac 兼容文件](https://pypi.org/project/torch/2.2.2/#files)
+
+## 工作台
+
+- 导入或拖放单张图，选择精准、均衡、艺术预设。绘制期间可查看 tokens/s、数量和图元数，随时停止并保留已完成部分。
+- Windows 按 **Alt+Shift+V**，macOS 按 **Cmd+Shift+V** 框选当前屏幕。macOS 首次需在系统设置允许屏幕录制。可在设置中更改快捷键或关闭自动复制。
+- 在矢量、拉帘、半透明叠底和 XML 源码间切换。滚轮缩放，空格拖动或鼠标中键平移。可逆切换灰边裁切和底板移除。
+- 点击画布或图层树选中图元。双击图层名称重命名，拖到行首尾调整顺序，拖到组行中部移入该组。支持 50 步撤销和重做。
+- 在文字面板校正文本、位置、字号、颜色和字体，在配色面板全局替换填充和描边。
+- 导出优化 SVG、1/2/4/8 倍 PNG、矢量 PDF，或复制 React、Vue 组件和 Data URI。动画可选逐层渐显或路径描边，导出动态 SVG、GIF、WebM、MP4。视频优先使用系统 WebView 编码器，缺少目标编码器时会通过私有运行时中的 FFmpeg 在本机转换。剪贴板提供 SVG 文本与 HTML 表示，粘贴效果取决于目标软件和版本。
+- 多选图片进入顺序批量队列。已完成和已停止的可用结果可一起导出到文件夹。重名文件自动编号。历史保存在本机，可重新打开或清空。
+
+## 目录管理
+
+| 目录 | 用途 |
+| --- | --- |
+| `apps/desktop/src` | React 工作台、画布与 SVG 工具 |
+| `apps/desktop/src-tauri` | Rust 桌面外壳、截图、原生导出、运行时管理 |
+| `sidecar` | 仅监听回环的 REST/SSE 服务、推理引擎与测试 |
+| `scripts` | 开发启动、资源打包、测试与本地示例图构建 |
+| `docs` | 原始规格和验收记录 |
+| `release` | 当前电脑的发行文件、安装包及校验清单 |
+| `data` | 这份便携版的解释器、运行时、模型、历史和缓存 |
+| `.build`、`.venv`、`node_modules` | 独立开发工具、编译缓存、测试产物与依赖 |
+
+普通安装版默认在 Windows 的 `%LOCALAPPDATA%/TraceOnStudio` 或 macOS 的 `~/Library/Application Support/TraceOnStudio` 下保存 `runtime/`、`models/baidu--Unlimited-SVG/`、`cache/`、`history/` 和设置。模型管理支持选择其他磁盘，迁移会校验新副本后切换绑定并保留原目录。安装包仅随附 uv、桌面程序和 Sidecar 源码。
+
+## 开发与验证
+
+准备 Node.js 22+、Python 3.12、稳定版 Rust，以及 Windows 的 MSVC C++ 工具与 Windows SDK，或 macOS 的 Xcode Command Line Tools。仓库锁定 npm 和 Cargo 依赖。
+
+```shell
+npm ci
+python -m venv .venv
+```
+
+激活项目虚拟环境（Windows PowerShell 执行 `.\.venv\Scripts\Activate.ps1`，macOS 执行 `source .venv/bin/activate`），然后运行以下命令。
+
+```shell
+python -m pip install -r sidecar/requirements-test.txt uv==0.13.12
+npm run dev:mock
+```
+
+正式推理开发可用 `npm run dev`。开发脚本会暂存对应平台的 uv 和服务源码，由 Rust 启动、探活并回收动态端口的 Sidecar。GPU 权重不进入安装包。`--dev-mock` 和 `TRACEON_DEV_MOCK=1` 仅供显式开发或测试。发行版启动器会清除模拟开关。
+
+```shell
+python -m pytest -q sidecar/tests
+npm run typecheck
+npm test
+npm run test:ui
+npm run build
+python scripts/bundle-uv.py
+cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+npm run desktop:build
+```
+
+浏览器端到端测试使用本机 Chrome，可用 `TRACEON_BROWSER` 指定 Chromium 可执行文件。`TRACEON_DEV_PYTHON` 可指定测试解释器。构建脚本可通过 `--local-uv` 复用本机同平台的 uv。GitHub Actions 定义了 Windows x64、macOS arm64、macOS x64 构建矩阵。源代码、示例图和权重清单均可离线读取。[本地模型上游](https://huggingface.co/baidu/Unlimited-SVG) · [ModelScope 镜像](https://modelscope.cn/models/baidu/Unlimited-SVG)
+
+## English
+
+TraceOn Studio is an MIT-licensed native desktop workspace for turning bitmap images and screen selections into editable SVGs with Baidu Unlimited-SVG. Inference runs locally. Setup installs a private Python environment with the bundled uv executable. Choose ModelScope, Hugging Face or an existing verified model directory. After setup, importing, inference, editing and exporting work offline.
+
+**Quick start.** Open the Windows installer or the DMG built for your Mac. Follow the hardware, runtime and weights steps. On this prepared computer, open the portable executable in `release/windows-x64/`. Import an image or choose one of the three included bitmap samples. Click the generation button. For screen selections use Alt+Shift+V on Windows or Cmd+Shift+V on macOS. Closing the window keeps the tray application running. Quit from the tray or Settings to end the service.
+
+**Hardware.** NVIDIA systems start on CUDA. Low-memory GPUs use decoder-only NF4, with a hybrid CPU vision / GPU decoder mode for memory pressure. Apple Silicon uses MPS. CPU inference uses physical cores. The desktop exposes device, precision, token limit and idle unloading controls. The pinned Intel Mac fallback uses the last applicable CPython 3.12 x86-64 PyTorch wheel.
+
+**Editing and export.** Streamed generation supports cancellation and partial SVG recovery. Compare the original and vector using a split slider or an opacity overlay, inspect XML, change the layer order, correct text and recolor the palette. Export optimized SVG, transparent PNG, vector PDF, TSX, Vue, animated SVG, GIF and system-supported video formats. Batch jobs run sequentially.
+
+**Building.** Use the commands above for the Python tests, TypeScript checks, Vitest, browser acceptance suite and native builds. The model loader uses local files, a fixed official manifest and an idempotent device patch. A per-launch secret protects the loopback service. The only network-dependent product operations are explicitly initiated environment setup and weight downloads. See the acceptance record for measured Windows GPU and hybrid runs and for platform checks still requiring native hardware.

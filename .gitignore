@@ -1,0 +1,16 @@
+node_modules/
+dist/
+target/
+.build/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/resources/uv*
+apps/desktop/src-tauri/resources/sidecar/
+release/
+data/
+/*.lnk
+.DS_Store

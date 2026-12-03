@@ -1,0 +1,57 @@
+name: TraceOn Studio desktop
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+          - os: macos-15
+            target: aarch64-apple-darwin
+            bundles: dmg
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            bundles: dmg
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/.build/target
+      PYTHONUTF8: '1'
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+      - run: npm ci
+      - run: python -m pip install -r sidecar/requirements-test.txt uv==0.13.12
+      - run: python -c "import shutil,subprocess,sys; subprocess.check_call([sys.executable,'scripts/bundle-uv.py','--local-uv',shutil.which('uv')])"
+      - run: python -m pytest -q sidecar/tests
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:ui
+      - run: npm run build
+      - run: cargo check --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - run: npm run tauri -w @traceon/desktop -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: traceon-studio-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            .build/target/${{ matrix.target }}/release/bundle/**/*.exe
+            .build/target/${{ matrix.target }}/release/bundle/**/*.msi
+            .build/target/${{ matrix.target }}/release/bundle/**/*.dmg

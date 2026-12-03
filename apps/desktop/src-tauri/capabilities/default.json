@@ -1,0 +1,6 @@
+{
+  "identifier": "studio",
+  "description": "Desktop workspace",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save", "notification:default"]
+}

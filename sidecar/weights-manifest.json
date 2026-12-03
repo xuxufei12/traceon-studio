@@ -1,0 +1,89 @@
+{
+  "revision": "b639846504cd82058351bd2db65da17c4a848b6c",
+  "files": [
+    {
+      "name": "LICENSE",
+      "size": 1060,
+      "git": "4ecc372c3b216477eb7529e967d11f2e5a1b2fa7",
+      "sha256": null
+    },
+    {
+      "name": "config.json",
+      "size": 2898,
+      "git": "396f55e74fada16e8592fd1944020f1c94dbf093",
+      "sha256": null
+    },
+    {
+      "name": "configuration.json",
+      "size": 76,
+      "git": "4aef15d79587e2c2f94406aff8bb628352a3b7ad",
+      "sha256": null
+    },
+    {
+      "name": "configuration_deepseek_v2.py",
+      "size": 10646,
+      "git": "a8622c20101ed06940eb7fb6164babbc499bc524",
+      "sha256": null
+    },
+    {
+      "name": "conversation.py",
+      "size": 9253,
+      "git": "65c295e81cd804080ec238b31d1922f33e1f9405",
+      "sha256": null
+    },
+    {
+      "name": "deepencoder.py",
+      "size": 38008,
+      "git": "de1687dfec3a4a8a00980a8444baba0082ce779b",
+      "sha256": null
+    },
+    {
+      "name": "model-00001-of-000001.safetensors",
+      "size": 6672547088,
+      "git": "01b3da64d54e3d4d009b7f8b2750c7b26d7bef6d",
+      "sha256": "50b172bc0f6537cb5c941f3fd0e449e0a96758f2dafde79d42799c648f818cdc"
+    },
+    {
+      "name": "model.safetensors.index.json",
+      "size": 257611,
+      "git": "9b838bca97b62966405206ebc56a1a6780283988",
+      "sha256": null
+    },
+    {
+      "name": "modeling_deepseekv2.py",
+      "size": 82954,
+      "git": "d13b00bf232eedfa72075e7dd2fa9d00c21c1dc5",
+      "sha256": null
+    },
+    {
+      "name": "modeling_unlimitedsvg.py",
+      "size": 40143,
+      "git": "fd17da0165947ed02b45b3746cef3f1971ad6e3e",
+      "sha256": null
+    },
+    {
+      "name": "processor_config.json",
+      "size": 460,
+      "git": "9153af2ad5e59ad9cf24fed29cf286fcf10d389a",
+      "sha256": null
+    },
+    {
+      "name": "special_tokens_map.json",
+      "size": 801,
+      "git": "d59d312be868edc63b195e19e256c730dba685ad",
+      "sha256": null
+    },
+    {
+      "name": "tokenizer.json",
+      "size": 10350376,
+      "git": "d3254491ec6be1a61404dfd9b87495b3e0602978",
+      "sha256": null
+    },
+    {
+      "name": "tokenizer_config.json",
+      "size": 760325,
+      "git": "d2aa63cf5b1f5ce0e7b94683972a160390a11de4",
+      "sha256": null
+    }
+  ]
+}

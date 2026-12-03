@@ -1,0 +1,25 @@
+{
+  "name": "traceon-studio",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "workspaces": [
+    "apps/desktop"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:mock": "node scripts/dev.mjs --dev-mock",
+    "ui": "npm run dev -w @traceon/desktop",
+    "typecheck": "npm run typecheck -w @traceon/desktop",
+    "test": "npm run test -w @traceon/desktop",
+    "build": "npm run build -w @traceon/desktop",
+    "desktop:build": "npm run tauri -w @traceon/desktop -- build",
+    "test:ui": "node scripts/verify-ui.mjs"
+  }
+}

@@ -1,0 +1,416 @@
+TraceOn Studio — 基于 Unlimited-SVG 的纯本地开源跨平台桌面软件 V1 开发规格说明书（Codex 执行版）
+
+文档用途：本文档为面向 AI 编程助手（Codex）的端到端工程实现规格书（PRD + 架构设计 + 模型底层适配细节 + API 契约 + 验收标准）。请严格按本文档的架构、模型补丁、接口协议与分阶段里程碑完成开发与测试。 开源协议：MIT License（与上游模型 baidu/Unlimited-SVG 保持一致）。 运行架构：100% 纯本地运行（Zero Cloud / Zero API Key）——无任何云端推理服务器、无账号登录、无联网上传图片；用户下载安装包、在本机拉取模型权重后，拔掉网线即可完全离线使用。 目标平台：Windows 10/11 (x64) & macOS 13+ (Apple Silicon M1–M4 优先，兼顾 Intel Mac / 无独显本机 CPU 运行)。
+
+1. 项目愿景与 V1 核心卖点定位
+1.1 项目简介
+
+TraceOn Studio 是一款基于百度开源多模态模型 Unlimited-SVG（Hugging Face: baidu/Unlimited-SVG / ModelScope: baidu/Unlimited-SVG）打造的纯本地开源桌面软件。
+
+与 Potrace / VTracer / Illustrator 图像描摹等传统像素边缘拟合工具不同，Unlimited-SVG 基于 DeepSeek-OCR 架构（2048×2048 → 1024 视觉 Token 压缩 + 3.34B 总参 / 0.5B 激活参数 MoE 解码器），能够以接近人类设计师的视觉逻辑，在本机离线将任意位图重绘为分层清晰、保留遮挡关系、保留原生 <text>、可无限缩放与二次编辑的结构化 SVG。
+
+1.2 V1 必须包含且最具宣传传播力的 7 大核心功能
+
+为了兼顾开箱即用的实用性与 GitHub / X / B站 / 小红书的视觉传播力，V1 必须完整交付以下 7 项核心能力：
+
+⚡ 全局快捷键「截图即矢量」（Snip-to-SVG）+ 设计软件直贴
+常驻系统托盘/菜单栏，随时按全局快捷键框选屏幕任意区域（UI 界面、PPT 图表、流程图、Logo），在本机自动矢量化并写入系统剪贴板；去 Figma / Sketch / Illustrator / Excalidraw / Keynote 按 Ctrl+V / Cmd+V 直接粘贴为可编辑矢量图层。
+🎨 实时流式「逐笔绘制」画布（Live Trace-On Streaming）
+本机推理过程通过本地 SSE 逐 Token 推送，前端增量容错解析并实时渲染画布，用户可亲眼看到画面像手绘一样从背景到前景逐层“生长”出来；实时展示 Tokens/s、已生成 Token 数与图元数，并支持随时一键中止且保留已绘成果。
+🧠 无感场景预设 + 自动去灰边/透明底还原
+将模型对 Temperature 敏感的特性封装为 3 个傻瓜模式：精准模式（UI/图表/CAD/Logo）、均衡模式（插画/图标）、艺术模式（照片/自然风景）。
+预处理自动处理 EXIF 旋转、透明通道压白与 2048×2048 灰底居中填充；后处理自动计算并裁切还原原始宽高比 viewBox，支持一键剥离底板恢复透明背景。
+🔍 4 模式专业对比视口（含拉帘对比与 1600% 无极缩放）
+画布支持：矢量画布、原图/SVG 左右拉帘对比（Split Slider）、半透明叠底校对（Onion Skin）、SVG 源码高亮视图。
+🧩 语义级轻量化编辑台（图层树 + 文字校对 + 全局一键换色）
+图层树：解析 SVG DOM，支持画布与图层树双向高亮、显隐切换、删除、调整层级顺序。
+文字极速校对：集中列出全部 <text> / <tspan> 节点，原地改错别字、字号、颜色，一键批量替换为系统字体（解决模型对密集小字偶发拼写误差的痛点）。
+全局一键换色（Palette Swap）：自动提取全图所有 fill / stroke 色板，改一个色块即可批量替换全图配色。
+🎬 一键导出「逐笔手绘生长动画」+ 全生态多格式交付
+病毒传播神器：按 SVG 原生绘制顺序一键生成“从白纸逐笔画出全图”的动画，支持 图层渐显（Layer Reveal） 与 路径描边生长（Stroke Draw） 两种模式，可调时长（3s/5s/10s），一键导出为 动态 SVG（CSS 动画）、WebM/MP4 视频、GIF。
+全格式导出：SVGO 净化压缩 .svg（实时显示体积压缩比）、1x/2x/4x/8x 无损 .png（支持透明底）、印刷级矢量 .pdf、前端一键复制 React (TSX) / Vue 组件；并支持多图批量队列处理。
+🛡️ 100% 纯本地离线运行 + 零命令行一键环境/模型向导
+完全不上云、零 Token 费用、零隐私泄露（企业未发布 UI、涉密图纸、私人素材全在本地硬盘计算）。
+零命令行门槛：安装包轻量（~25MB，不含 6.7GB 权重和 3GB PyTorch），内置轻量 uv 引导程序；首次启动自动检测本机显卡/芯片（NVIDIA CUDA 显存大小 / Apple Silicon MPS / 纯 CPU），图形界面一键自动配置隔离本地运行环境，并支持 ModelScope（国内高速）与 Hugging Face 双源断点续传下载或手动指定本机已有权重文件夹（纯断网导入）。
+智能显存/内存管家：针对 8GB 显存 N 卡自动提供混合量化（仅量化 MoE 解码器，保持视觉编码器高精度）；支持空闲自动卸载模型与一键释放显存/内存，平时挂在托盘几乎不占资源。
+2. 技术选型与项目目录结构
+2.1 推荐技术栈（固定版本基线）
+层级	技术选型	说明
+桌面外壳	Tauri v2 (Rust 1.80+)	安装包小、省内存（把宝贵 RAM/VRAM 留给本地模型）；内置 tauri-plugin-global-shortcut、tauri-plugin-clipboard-manager、tauri-plugin-dialog、tauri-plugin-fs、tauri-plugin-shell
+原生截图 & 矢量光栅化	Rust crates: xcap, resvg, usvg, svg2pdf, image	xcap 跨平台 Win/Mac 截屏；resvg+svg2pdf 在 Rust 端实现零依赖、极速高精度 PNG (1x–8x) 与矢量 PDF 导出
+前端 UI	React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + Zustand	专业暗色创作工具视觉风格（兼顾浅色切换），lucide-react 图标，@codemirror/lang-xml 源码查看，svgo（browser build）实时压缩，gifenc 导出 GIF
+本地推理 Sidecar	Python 3.12 + FastAPI + Uvicorn	仅绑定 127.0.0.1:<动态空闲端口>（禁止监听 0.0.0.0），由 Tauri Rust 进程拉起并托管生命周期，通过本地 SSE (text/event-stream) 推送实时 Token 流
+本地模型依赖（严格对齐官方）	torch==2.6.0, torchvision==0.21.0, transformers==4.46.3, tokenizers==0.20.3, safetensors==0.8.0, pillow>=10.4.0, einops==0.8.2, addict==2.4.0, easydict==1.14, accelerate==1.16.0, huggingface_hub>=0.36.0, modelscope>=1.20.0	Windows N 卡按需自动安装 CUDA 版 PyTorch 与 bitsandbytes（支持 8GB 显存 4-bit/8-bit 混合量化）；macOS 自动安装 MPS 原生版 PyTorch；不引入任何云端推理 SDK
+2.2 仓库目录结构（Monorepo）
+text
+traceon-studio/
+├── README.md                          # 中英文 README（含纯本地运行亮点、硬件对照表、一键安装指南）
+├── LICENSE                            # MIT License
+├── package.json                       # pnpm/npm workspace 根配置
+├── apps/
+│   └── desktop/                       # Tauri v2 + React 前端主应用
+│       ├── index.html
+│       ├── package.json
+│       ├── tsconfig.json
+│       ├── vite.config.ts
+│       ├── src/
+│       │   ├── main.tsx
+│       │   ├── App.tsx
+│       │   ├── types/                 # 统一类型定义（Task, Hardware, Layer, Preset, Export）
+│       │   ├── store/                 # Zustand 状态（appStore, canvasStore, batchStore, settingsStore）
+│       │   ├── api/                   # 与本地 Sidecar 通信（REST + fetch SSE 客户端）
+│       │   ├── lib/
+│       │   │   ├── svgStreamParser.ts # 流式 SVG 增量容错补全与 XSS 消毒引擎
+│       │   │   ├── svgPostProcess.ts  # viewBox 去灰边还原、底板移除、SVGO 优化、DOM 解析
+│       │   │   ├── svgInspector.ts    # 图层树提取、文字列表提取/修改、调色板提取/替换
+│       │   │   ├── svgCodegen.ts      # 导出 React TSX / Vue SFC / Data URI
+│       │   │   └── svgAnimator.ts     # 逐笔生长动画引擎（Layer Reveal & Stroke Draw + SVG/WebM/GIF 导出）
+│       │   ├── components/
+│       │   │   ├── TitleBar.tsx       # 顶部状态栏、本机硬件/显存占用状态、一键释放内存
+│       │   │   ├── LeftSidebar.tsx    # 标签页：图层树 / 批量队列 / 历史记录
+│       │   │   ├── CanvasViewport.tsx # 核心画布（纯矢量/拉帘对比/叠底对比/源码视图 + 缩放平移）
+│       │   │   ├── StreamingBar.tsx   # 流式生成浮条（Tokens/s、进度、停止、重试）
+│       │   │   ├── RightInspector.tsx # 右侧面板：生成预设 / 文字校对 / 配色替换 / 导出中心
+│       │   │   ├── AnimationModal.tsx # 逐笔动画预览与视频/GIF/动态SVG导出弹窗
+│       │   │   ├── LocalSetupWizard.tsx # 首次启动本地向导（硬件检测 -> 自动装隔离环境 -> 下载/导入权重）
+│       │   │   ├── ModelManagerModal.tsx # 模型权重管理（ModelScope/HF下载、离线导入本地目录、迁移路径）
+│       │   │   ├── SettingsModal.tsx  # 本机推理精度、量化选项、空闲自动卸载时长、全局快捷键
+│       │   │   └── SnipOverlay.tsx    # 独立透明全屏选区截图窗口（Snip-to-SVG）
+│       │   └── styles/
+│       └── src-tauri/
+│           ├── Cargo.toml
+│           ├── tauri.conf.json
+│           ├── capabilities/
+│           └── src/
+│               ├── main.rs
+│               ├── lib.rs
+│               ├── runtime.rs         # 内置 uv 引导器：自动检测显卡并创建应用私有 Python 3.12 环境
+│               ├── sidecar.rs         # 启动/保活/清理本地 Python Sidecar + 动态端口分配
+│               ├── capture.rs         # 跨平台截屏（xcap）+ 选区裁切 + 截图窗口管理
+│               ├── export.rs          # Rust 原生 SVG -> PNG (resvg) & SVG -> PDF (svg2pdf)
+│               └── clipboard.rs       # 智能复制 SVG（Figma/Illustrator 兼容格式）
+├── sidecar/                           # 纯本地 Python 推理服务引擎
+│   ├── pyproject.toml
+│   ├── requirements-base.txt          # 通用核心依赖（不含 PyTorch）
+│   ├── server.py                      # FastAPI 主入口（仅监听 127.0.0.1）
+│   ├── hardware.py                    # 检测 NVIDIA GPU/VRAM、Apple Silicon MPS、系统内存与推荐档位
+│   ├── model_manager.py               # HuggingFace & ModelScope 双源断点下载 + 本地目录离线校验导入
+│   ├── preprocess.py                  # EXIF 纠正、透明通道压白、2048x2048 灰底 pad + 坐标映射计算
+│   ├── postprocess.py                 # 正则提取 SVG、XML 容错闭合、viewBox 反算映射元数据
+│   ├── engines/
+│   │   ├── base.py                    # 抽象接口 BaseSVGEngine（load, unload, stream_generate, cancel）
+│   │   ├── unlimited_svg_patch.py     # 【关键】修补 modeling_unlimitedsvg.py 中的 .cuda() 硬编码
+│   │   ├── local_hf_engine.py         # 核心纯本地推理引擎（Win CUDA BF16/FP16/INT8/INT4 + Mac MPS + CPU）
+│   │   └── mock_engine.py             # 仅开发/CI 自动化测试使用的确定性流式模拟引擎（生产隐藏）
+│   └── tests/
+│       ├── test_preprocess.py
+│       ├── test_postprocess.py
+│       ├── test_api_mock.py
+│       └── test_patch.py
+└── scripts/
+    ├── dev.mjs                        # 一键并发启动本地 Sidecar + Tauri Dev
+    └── bundle-uv.py                   # 构建时拉取对应平台（Win x64 / macOS arm64 & x64）的轻量 uv 二进制
+3. 【关键技术规范】Unlimited-SVG 纯本地模型接入与双端硬核适配
+
+⚠️ Codex 必读：以下均为直接核查 baidu/Unlimited-SVG 官方仓库源码（config.json、modeling_unlimitedsvg.py、README.md）得出的硬性底层约束，直接决定软件在 Windows 与 macOS 上能否稳定跑起来，请严格遵守！
+
+3.1 模型基本信息
+模型 ID：baidu/Unlimited-SVG（Hugging Face 与 ModelScope 同名）
+基础架构：UnlimitedSVGForCausalLM / DeepseekOCRForCausalLM（model_type: deepseek_vl_v2）
+参数与权重：总参 3,336,106,240（约 3.34B），BF16 单分片 safetensors 约 6.7 GB；每次解码激活约 0.5B 参数；最大上下文 32768，最大生成 max_new_tokens=30000。
+视觉编码参数（强制全局模式，禁止切片！）：
+base_size = 2048
+image_size = 2048
+crop_mode = False
+patch_size = 16, downsample_ratio = 4 → num_queries = 32
+image_token = "<image>", image_token_id = 128815, bos_id = 0
+Prompt 固定格式："<image> SVG:"
+3.2 必做补丁 #1：单分片 Safetensors 缺失 Metadata 兼容
+
+官方权重单分片可能无 safetensors metadata，加载模型前必须执行官方 README 中的兼容逻辑：
+
+python
+from pathlib import Path
+from safetensors import safe_open
+from safetensors.torch import load_file
+options = {"low_cpu_mem_usage": True}
+weights = list(Path(model_path).glob("model*.safetensors"))
+if len(weights) == 1:
+    with safe_open(weights[0], framework="pt", device="cpu") as shard:
+        metadata = shard.metadata()
+    if metadata is None:
+        options = {"low_cpu_mem_usage": False, "state_dict": load_file(weights[0])}
+
+同时 AutoModel.from_pretrained(...) 必须传入： trust_remote_code=True, use_safetensors=True, attn_implementation="eager", local_files_only=True（严格保证推理阶段绝不发起任何外部网络请求！）。
+
+3.3 必做补丁 #2：修复 modeling_unlimitedsvg.py 的 .cuda() 硬编码（否则 macOS MPS / CPU 必崩！）
+
+经核查上游代码，modeling_unlimitedsvg.py 的 forward() 方法中存在如下硬编码：
+
+python
+inputs_embeds[idx].masked_scatter_(images_seq_mask[idx].unsqueeze(-1).cuda(), images_in_this_batch)
+
+在 sidecar/engines/unlimited_svg_patch.py 中，在调用 AutoModel.from_pretrained(model_path, ...) 之前，必须自动检测本地权重目录下的 modeling_unlimitedsvg.py：
+
+将 images_seq_mask[idx].unsqueeze(-1).cuda() 安全替换为： images_seq_mask[idx].unsqueeze(-1).to(inputs_embeds.device)
+该补丁必须幂等（重复执行安全），并保留 .bak 备份或仅在未打补丁时覆写，同时确保在非 CUDA 设备（macOS MPS / CPU）上绝不触发 .cuda()。
+3.4 必做实现 #3：绕过 model.infer()，自行封装设备无关流式生成
+
+官方 model.infer() 内部写死了 .cuda()、torch.autocast("cuda")、标准输出打印且不支持中止。local_hf_engine.py 必须绕过 model.infer()，直接构造输入张量并调用 model.generate(...)：
+
+图像预处理（sidecar/preprocess.py）：
+python
+def prepare_image_2048(image: Image.Image) -> tuple[Image.Image, dict]:
+    # 1. EXIF 方向纠正
+    img = ImageOps.exif_transpose(image)
+    orig_w, orig_h = img.size
+    has_alpha = img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info
+    # 2. 透明像素压到纯白底（防止变黑）
+    if has_alpha:
+        rgba = img.convert("RGBA")
+        rgb = Image.new("RGB", rgba.size, (255, 255, 255))
+        rgb.paste(rgba, mask=rgba.getchannel("A"))
+    else:
+        rgb = img.convert("RGB")
+    # 3. 计算等比缩放与居中灰边映射（必须与 ImageOps.pad 完全一致）
+    scale = min(2048.0 / orig_w, 2048.0 / orig_h)
+    scaled_w = max(1, round(orig_w * scale))
+    scaled_h = max(1, round(orig_h * scale))
+    pad_left = (2048 - scaled_w) // 2
+    pad_top = (2048 - scaled_h) // 2
+    padded = ImageOps.pad(
+        rgb,
+        (2048, 2048),
+        method=Image.Resampling.BICUBIC,
+        color=(127, 127, 127),
+    )
+    meta = {
+        "orig_width": orig_w,
+        "orig_height": orig_h,
+        "canvas_size": 2048,
+        "pad_left": pad_left,
+        "pad_top": pad_top,
+        "content_width": scaled_w,
+        "content_height": scaled_h,
+        "has_alpha": has_alpha,
+    }
+    return padded, meta
+输入张量构造：
+归一化：ToTensor() + Normalize(mean=(0.5, 0.5, 0.5), std=(0.5, 0.5, 0.5))
+num_queries = 32
+tokenized_image = ([128815] * 32 + [128815]) * 32 + [128815]（共 1057 个视觉占位 Token）
+Prompt 文本 " SVG:" 使用 tokenizer.encode(" SVG:", add_special_tokens=False) 拼接在视觉 Token 之后，最前面拼接 bos_id = 0；对应构建 images_seq_mask（仅视觉位置为 True，其余 False）。
+images_ori 形状 (1, 3, 2048, 2048)，images_crop = torch.zeros((1, 3, 2048, 2048))，images_spatial_crop = torch.tensor([[1, 1]], dtype=torch.long)。
+流式输出与中断取消：
+使用 transformers.TextIteratorStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True) 在后台线程执行 model.generate(...)，主协程通过异步队列按本地 SSE 推给前端。
+注入自定义 CancelStoppingCriteria(StoppingCriteria)，监听 threading.Event；前端点击“停止”调用 /generate/{task_id}/cancel 时，下一个 Token 即刻终止推理并清理缓存。
+生成参数遵循官方约定：
+max_new_tokens: 默认 30000（用户可调 4096–30000；低内存模式默认 16384）
+no_repeat_ngram_size: 0
+repetition_penalty: 1.0
+当 temperature <= 0.01 时：do_sample=False（贪婪解码）
+当 temperature > 0.01 时：do_sample=True, temperature=temperature, top_p=0.95
+3.5 纯本地多档硬件自适应与显存/内存管理规范
+
+因为本软件 100% 依赖用户本机算力，不走任何云端，hardware.py 与 local_hf_engine.py 必须按本机硬件自动选择最佳档位，并保障常见 Win/Mac 电脑都能稳定跑通：
+
+用户本机硬件	自动推荐设备与精度	显存/内存占用估算	关键实现要点
+Windows NVIDIA ≥ 12GB VRAM (RTX 3060 12G / 3080Ti / 3090 / 4070+ / 50 系)	cuda + bf16	~9–10 GB VRAM	满血无损精度，速度最快；RTX 20 系（不支持原生 BF16）自动切换 fp16
+Windows NVIDIA 8GB–10GB VRAM (RTX 3060Ti / 3070 / 4060 / 4060Ti 8G)	cuda + int4 / int8 混合量化	~5.5–7 GB VRAM	使用 BitsAndBytesConfig 量化 MoE LLM 解码器，必须跳过视觉编码器以保几何坐标精度：llm_int8_skip_modules=["vision_model", "sam_model", "projector", "lm_head"]
+macOS Apple Silicon ≥ 16GB 统一内存 (M1/M2/M3/M4 Pro/Max/标准版)	mps + bf16（macOS 14+）/ fp16 回退	~9–11 GB 统一内存	必须先应用 3.3 节 .cuda() 补丁；每次推理完成后执行 torch.mps.empty_cache() + gc.collect() 及时回收峰值内存
+macOS 8GB 统一内存 (入门版 Air/Pro)	mps 低内存保护模式 / cpu	动态受控	默认 max_new_tokens=12000 并给出温和内存预警，提醒用户关闭大型浏览器标签页；保留 engines/ 抽象扩展位以便后续无缝接入 MLX 4-bit 后端
+Windows 无独显 / AMD 核显 / Intel Mac	cpu + bf16 / fp32	~8–12 GB RAM	启用全部物理核心 torch.set_num_threads(physical_cores)，界面清晰提示“当前为纯 CPU 离线运行，复杂图可能需要数分钟”，不阻断使用
+
+空闲自动释放机制（必做）：
+
+Sidecar 维护 last_used_timestamp，当超过用户设定的空闲时间（默认 10 分钟，可设为 5/10/30 分钟 或 永不自动卸载）时，自动卸载模型并调用 torch.cuda.empty_cache() / torch.mps.empty_cache() + gc.collect()；下次生成时自动重新加载。顶部状态栏亦提供「一键释放显存/内存」按钮。
+3.6 零命令行本地运行时引导（src-tauri/src/runtime.rs）
+
+为了让不懂 Python/终端的普通 Win/Mac 用户双击安装包即可开箱运行：
+
+应用安装包随包携带对应平台极小的 uv 单文件二进制（约 10–15MB）。
+首次启动进入 LocalSetupWizard（3 步极简图形向导）：
+Step 1 硬件自检：Rust 端快速探测 OS、架构、系统内存及 nvidia-smi 显存信息，清晰告知用户本机推荐运行模式。
+Step 2 一键安装本地推理运行时：由 Rust 调用内置 uv 在应用私有目录创建独立 Python 3.12 虚拟环境（%LOCALAPPDATA%\TraceOnStudio\runtime / ~/Library/Application Support/TraceOnStudio/runtime），自动按硬件选择 PyTorch 源（Windows N 卡自动配 cu126 索引，Mac/CPU 配默认索引，支持一键勾选国内清华/阿里 PyPI 加速镜像），实时向前端推送安装日志与进度条。
+Step 3 下载或导入本地模型权重：点击一键从 ModelScope（国内推荐） 或 Hugging Face 断点续传下载 baidu/Unlimited-SVG（约 6.7GB），或点击「导入本地已有模型目录」直接校验使用（满足彻底断网电脑使用需求）。
+完成向导后，本地进入 100% 离线可用状态。
+4. 前后端通信契约（本地 Sidecar REST + SSE API）
+
+Sidecar 仅监听 127.0.0.1:<动态空闲端口>，启动后向 stdout 打印 READY port=<PORT>，Tauri Rust 捕获端口号并注入前端。
+
+4.1 接口清单
+Method	Endpoint	说明
+GET	/health	返回 {"status": "ok", "version": "1.0.0", "device": "cuda | mps | cpu | mock", "precision": "...", "model_loaded": bool, "memory_used_mb": number}
+GET	/hardware	检测并返回 os, arch, cpu_cores, ram_gb, cuda_available, gpu_name, vram_gb, mps_available, recommended_device, recommended_precision, warnings[]
+GET	/models/status	返回本地权重是否就绪、所在路径、磁盘占用、缺失文件列表、当前下载状态
+POST	/models/download	入参 {"source": "modelscope" | "huggingface", "target_dir": "...", "hf_token": ""}；返回 SSE 进度流 (file, downloaded_bytes, total_bytes, speed_bps, percent, done)
+POST	/models/import-local	入参 {"local_dir": "..."}；校验 config.json、tokenizer.json、modeling_unlimitedsvg.py 与 model*.safetensors 完整性并绑定为本地模型目录
+POST	/models/cancel-download	中止正在进行的模型下载
+POST	/models/unload	立即卸载内存/显存中的模型并回收缓存
+POST	/generate	multipart/form-data（字段：image 文件、config JSON 字符串）；返回 SSE 事件流
+POST	/generate/{task_id}/cancel	立即取消指定本机推理任务
+4.2 /generate 请求参数与 SSE 事件规范
+
+请求 config JSON：
+
+json
+{
+  "task_id": "uuid-v4",
+  "preset": "precise | balanced | artistic | custom",
+  "temperature": 0.0,
+  "max_new_tokens": 30000,
+  "device": "auto | cuda | mps | cpu",
+  "precision": "auto | bf16 | fp16 | int8 | int4 | fp32"
+}
+
+注：仅当启动 Sidecar 时显式传入 --dev-mock 或环境变量 TRACEON_DEV_MOCK=1 时，才允许 device: "mock" 用于开发调试与自动化测试。
+
+SSE 事件流：
+
+event: meta → {"task_id": "...", "preprocess": {orig_width, orig_height, canvas_size, pad_left, pad_top, content_width, content_height, has_alpha}, "device_used": "cuda", "precision_used": "bf16"}
+event: status → {"stage": "loading_model | preprocessing | encoding_image | generating", "message": "..."}
+event: token → {"chunk": "<path d=\"...\" />", "token_count": 1240, "tokens_per_sec": 86.4, "elapsed_ms": 14350}
+event: complete → {"task_id": "...", "raw_svg": "<svg ...>...</svg>", "repaired": false, "token_count": 8520, "elapsed_ms": 98200}
+event: cancelled → {"task_id": "...", "partial_svg": "...", "token_count": 4120}
+event: error → {"code": "OOM | MODEL_NOT_FOUND | RUNTIME_ERROR | INVALID_SVG", "message": "...", "suggestion": "..."}
+5. 前端核心引擎技术规范（V1 品质决定项）
+5.1 流式 SVG 增量容错渲染引擎（src/lib/svgStreamParser.ts）
+
+模型输出 10,000+ Token 期间，前端每 120ms（节流）调用一次 buildRenderablePartialSvg(rawBuffer: string)：
+
+定位第一个 <svg\b 起始位置；未出现 <svg 时返回 null（显示加载态）。
+截断到最后一个完整的 >（丢弃正在吐出一半的残缺标签如 <path d="M10 2）。
+安全消毒（XSS 防护）：剥离任何 <script>...</script>、<iframe>、<foreignObject> 以及 on[a-z]+= 事件属性、javascript: URL。
+标签栈自动闭合：扫描截取段内的开闭标签（忽略自闭合 /> 与注释），若 </svg> 尚未出现，按栈逆序自动追加闭合标签（如 </g></defs></svg>），使浏览器能够无报错实时绘制所有已完成图元。
+若流被用户手动中止或因 Token 上限截断，同样通过本逻辑生成完整合法的降级 SVG，标记 repaired: true 并在 UI 提示用户。
+5.2 自动去灰边与透明底还原（src/lib/svgPostProcess.ts）
+
+模型看到的输入图是被居中放在 2048×2048 灰底画布里的，因此原始 SVG 的 viewBox 往往覆盖整个正方形（如 0 0 2048 2048 或 0 0 1024 1024）。后处理模块必须自动完成坐标系反算裁切：
+
+解析原始 SVG 根节点上的 viewBox="vx vy vw vh"（若缺失则回退 width/height 属性，默认 0 0 2048 2048）。
+根据 Sidecar 返回的 preprocess 元数据计算内容区在当前 viewBox 坐标系下的精确边界：
+ts
+const sx = vw / 2048;
+const sy = vh / 2048;
+const cropX = vx + pad_left * sx;
+const cropY = vy + pad_top * sy;
+const cropW = content_width * sx;
+const cropH = content_height * sy;
+提供两个无损可逆开关（保留原始未裁切 SVG，随时可切换）：
+「自动裁切留白（默认开启）」：将根 <svg> 的 viewBox 设为 ${cropX} ${cropY} ${cropW} ${cropH}，并将 width="${orig_width}" height="${orig_height}" 还原为原图真实尺寸。
+「智能移除纯色底板（对透明原图默认开启，普通图可选）」：检测顶层前 3 个元素中是否存在覆盖面积 >= 95% 整个画布或内容区的 <rect> / 矩形 <path> 且填充为灰色（#7f7f7f 附近 RGB 容差 ±18）或纯白（#ffffff 附近容差 ±10），自动为其添加 data-traceon-bg="true" 并支持一键隐藏/删除。
+5.3 语义级编辑台（src/lib/svgInspector.ts）
+
+直接操作内存中的 SVGDocument（支持 Undo / Redo 历史栈，至少 30 步）：
+
+图层树（Layers）：为每个视觉节点分配稳定的 data-node-id，支持：
+画布点击选中 ↔ 左侧图层树自动展开并滚动定位（选中框高亮虚线外框）；
+显隐切换（眼睛图标）、删除、拖拽调整同级/跨组顺序、重命名分组；
+快捷筛选：仅看文字 / 仅看路径 / 仅看底板。
+文字校对面板（Text）：
+自动收集所有 <text> 及子 <tspan>；
+支持原地编辑文本内容、修改 font-size、fill、font-weight、x/y 微调；
+顶部提供「全局字体一键替换」下拉框（PingFang SC / Microsoft YaHei / Noto Sans SC / Inter / Arial / Times New Roman / 自定义字体名）。
+一键换色面板（Palette）：
+扫描所有节点的 fill 与 stroke（含 inline style 中的颜色，统一归一化为 HEX），按出现频次降序展示色板卡片；
+点击任意色块弹出取色器，实时预览并全局替换该颜色关联的所有图元。
+5.4 「逐笔手绘生长动画」引擎（src/lib/svgAnimator.ts）
+
+这是 V1 最具社交传播力的明星功能：
+
+提取有序绘制序列：按 DOM 深度优先遍历提取全部绘制图元（path, rect, circle, ellipse, polygon, polyline, line, text），保留 <defs>（渐变/滤镜/裁剪）及每个节点祖先 <g> 的 transform 链。
+支持 2 种动画模式 + 可调参数：
+模式 A：图层渐显（Layer Reveal）：按模型原始生成顺序，每个元素依次淡入（可叠加轻微位移/缩放缓动），天然呈现“先画背景→再铺色块→最后点睛前景与文字”的画师逻辑。
+模式 B：笔触生长（Stroke Draw）：针对 <path> 等几何图形，利用 getTotalLength() 计算路径长度，通过 stroke-dasharray + stroke-dashoffset 实现“钢笔逐笔描线后再填充颜色”的酷炫效果。
+参数：总时长（3s / 5s / 8s / 12s）、背景色（透明 / 纯白 / 纯黑 / 棋盘格）、循环播放、是否结尾停顿 1.5s。
+3 种一键导出格式（全在本机完成）：
+动态 .svg：写入纯 CSS @keyframes 动画，无需任何 JS，直接拖进浏览器或嵌入 GitHub README / 博客即可播放！
+.webm / .mp4 视频：按 30fps 逐帧将 SVG 快照绘入离屏 <canvas>，通过浏览器原生 MediaRecorder（优先 video/mp4 或 video/webm;codecs=vp9）导出高清 1080p 视频。
+.gif 动图：通过 gifenc 编码 15fps 轻量动图，一键发 X / 微信 / GitHub Issue / 小红书。
+5.5 全局「截图即矢量」（src-tauri/src/capture.rs + SnipOverlay.tsx）
+默认全局快捷键：Windows Alt+Shift+V / macOS Cmd+Shift+V（可在设置中修改；macOS 首次触发若无屏幕录制权限，引导用户打开“系统设置 → 隐私与安全性 → 屏幕录制”）。
+交互流程：
+Rust 端用 xcap 截取当前鼠标所在显示器完整画面，存入临时缓存/内存；
+弹出无边框全屏置顶窗口 snip-overlay，渲染该静态截屏并叠加半透明暗幕；
+用户鼠标拖拽高亮选区（显示实时尺寸 W × H px，按 Esc 取消），松手后 Rust 裁切选区并关闭覆盖层；
+唤起主窗口（或后台托盘通知模式），立即开始本地流式矢量化；生成完毕可自动把优化后的 SVG 写入剪贴板并弹出系统通知“矢量已就绪，可直接粘贴至 Figma/Illustrator”。
+剪贴板兼容性：复制 SVG 时，向系统剪贴板写入完整干净的 <svg xmlns="http://www.w3.org/2000/svg" ...>...</svg> 字符串（Figma、Illustrator、Sketch、Excalidraw 在 Win/Mac 上均原生识别剪贴板中的 <svg> 文本并直接解析为矢量图层）。
+6. 界面布局与交互设计规范（UI/UX）
+
+采用现代专业创作工具风格（参考 Figma / Linear / Raycast，默认精致深色主题 #0F1115 面板 + #181B22 卡片 + 棋盘格画布背景，支持切换浅色主题）：
+
+text
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ [Logo] TraceOn Studio  [📷 截图转矢量 Alt+Shift+V] [📁 导入] [🛡 本地 CUDA BF16 | 释放] [⚙] │
+├──────────────────┬───────────────────────────────────────┬───────────────────┤
+│ [图层][批量][历史]│ [纯矢量] [拉帘对比] [叠底] [源码]  100% │ [生成][文字][配色][导出] │
+│                  │                                       │                   │
+│ ▼ <svg> (148)    │                                       │ 场景预设：         │
+│   👁 bg-rect     │           核心交互画布                 │ [🎯 精准 UI/图表]  │
+│   👁 <g> chart   │       （支持滚轮缩放/空格拖拽）         │ [⚖️ 均衡 图标插画] │
+│     👁 path #12  │                                       │ [🎨 艺术 照片风景] │
+│     👁 text "Q4" │      [本地绘制中: 84.2 tok/s | 停止]    │                   │
+│                  │                                       │ ☑️ 自动裁切灰边    │
+│                  │                                       │ ☑️ 移除纯色底板    │
+│                  │                                       │                   │
+│                  │                                       │ [ ▶ 开始本地转矢量 ]│
+│                  │                                       │                   │
+│                  │                                       │ [🎬 生成逐笔动画]  │
+│                  │                                       │ [📋 复制进 Figma]  │
+└──────────────────┴───────────────────────────────────────┴───────────────────┘
+
+首次启动本地引导体验（LocalSetupWizard）：
+
+顶部醒目标识 「🔒 100% 本机离线运行，图片永不上传云端」。
+自动展示本机硬件检测卡片（如“检测到 NVIDIA RTX 4060 8GB → 推荐本机 CUDA 4-bit 混合量化模式”或“检测到 Apple M3 16GB → 推荐本机 MPS 加速模式”）。
+两步进度卡片：① 一键初始化本地推理运行时（支持国内 PyPI 镜像开关）；② 一键下载模型权重（ModelScope 国内高速 / Hugging Face / 导入本机已有目录）。
+初始化完成后，画布空状态内置 3 张本地示例图（UI 卡片 / 流程图 / 扁平插画），点一下即可立刻测试本机转矢量全流程。
+7. 跨平台构建、打包与离线目录规范
+纯本地轻量安装包：
+Windows 生成 .msi / .exe (NSIS)，macOS 生成 .dmg（Apple Silicon aarch64-apple-darwin 优先，兼顾 Intel x86_64-apple-darwin）。
+安装包仅包含 Tauri 桌面程序 + 轻量 uv 二进制 + Sidecar Python 源码（~25MB），不含 6.7GB 模型权重与 3GB PyTorch 巨型包；首次启动由图形向导按用户显卡自动部署私有环境与权重，彻底避免 Mac 塞进 CUDA 库或安装包体积爆炸的问题。
+本地数据与缓存路径：
+应用数据根目录：Windows %LOCALAPPDATA%\TraceOnStudio\，macOS ~/Library/Application Support/TraceOnStudio/。
+目录划分：
+runtime/ — 应用私有 Python 3.12 虚拟环境（完全不污染用户系统 Python）
+models/baidu--Unlimited-SVG/ — 默认模型存储目录（UI 支持自定义更改至 D 盘 / 外接硬盘）
+history/ — 本地转换历史记录与缩略图缓存（支持一键清空）
+8. 分阶段执行计划（请 Codex 按序实现与自检）
+Phase 1：基础工程骨架 + 本地 Sidecar + 硬件自检 + 测试用 MockEngine
+ 初始化 Monorepo、Tauri v2 + React/TS/Tailwind 前端与纯本地 Python FastAPI Sidecar（严格仅绑定 127.0.0.1）。
+ 实现 hardware.py（准确识别 Win CUDA/VRAM/Compute Capability、macOS Apple Silicon MPS、系统 RAM 并输出推荐档位与内存提示）。
+ 实现 preprocess.py（精确 2048 灰底 pad + 坐标映射）与 postprocess.py（SVG 提取与 XML 修复）。
+ 实现开发/测试专用 mock_engine.py（仅在 --dev-mock 下激活，用于无 GPU 环境验证全链路流式 SSE 与中断）。
+ 实现 Tauri Rust sidecar.rs：拉起本地 Sidecar、解析动态端口、健康检查、应用退出时彻底清理子进程不留僵尸进程。
+ 自检：pytest sidecar/tests 全通过；在 --dev-mock 模式下桌面端跑通拖入图片 → 流式绘制 → 中途取消全链路。
+Phase 2：Unlimited-SVG 纯本地推理引擎 + 零命令行安装引导 + 权重管理
+ 实现 unlimited_svg_patch.py（自动幂等修补 modeling_unlimitedsvg.py 中的 .cuda() 硬编码，并编写单元测试验证）。
+ 实现 local_hf_engine.py：
+单分片 safetensors metadata 兼容 + local_files_only=True 纯离线加载；
+绕过 model.infer()，实现 CUDA (bf16/fp16/int8/int4 且量化跳过视觉模块)、Apple MPS (bf16/fp16 + 推理后 empty_cache)、CPU 多线程三端统一流式生成；
+支持 TextIteratorStreamer、CancelStoppingCriteria 与空闲自动卸载显存/内存。
+ 实现 model_manager.py（ModelScope / HuggingFace 双源断点续传下载 + 离线导入本地目录校验）与 Rust runtime.rs（内置 uv 自动建隔离环境 + 国内 PyPI 镜像开关）。
+ 实现前端 LocalSetupWizard.tsx 与 ModelManagerModal.tsx。
+Phase 3：核心画布、流式解析、去灰边与语义编辑台
+ 实现 svgStreamParser.ts（增量闭合标签 + XSS 消毒）与实时 Tokens/s 指标浮条。
+ 实现 svgPostProcess.ts（viewBox 精准反算去灰边、智能底板剥离、集成 svgo 压缩对比）。
+ 实现 CanvasViewport.tsx（4 种模式：矢量画布 / 拉帘对比 / 叠底对比 / CodeMirror 源码 + 10%–1600% 缩放平移）。
+ 实现 svgInspector.ts 与左右侧栏：图层树双向联动 + 30 步 Undo/Redo 栈 + 文字校对与字体批量替换 + 全局调色板一键换色。
+Phase 4：高传播力功能（Snip-to-SVG + 逐笔动画 + 全格式导出 + 批量队列）
+ 实现 Rust capture.rs（xcap 截屏）+ SnipOverlay.tsx 透明选区窗口 + 全局快捷键 + 托盘菜单 + 剪贴板 Figma 兼容复制。
+ 实现 svgAnimator.ts + AnimationModal.tsx（Layer Reveal & Stroke Draw 双模式预览，纯本地导出动态 .svg、.webm/.mp4、.gif）。
+ 实现 Rust export.rs（resvg 导出 1x–8x PNG，svg2pdf 导出矢量 PDF）+ svgCodegen.ts（React TSX / Vue SFC 复制）。
+ 实现批量队列模式（多图拖入、本机顺序排队推理、状态展示、一键导出文件夹）。
+Phase 5：打磨、自动化测试与开源发布文档
+ 完善纯本地场景错误兜底（显存不足自动引导切换 4-bit/8-bit 混合量化或调低 max_new_tokens、下载超时提示切换 ModelScope 源、macOS 截屏权限引导）。
+ 编写前端 Vitest 单元测试（覆盖 svgStreamParser、svgPostProcess、svgInspector、svgAnimator、svgCodegen）。
+ 编写 GitHub Actions 工作流（.github/workflows/build.yml：Windows & macOS 构建校验）与高质量中英双语 README.md（突出 100% 本地离线 + 免费开源 + Win/Mac 原生体验）。
+9. 验收标准（Definition of Done）
+
+Codex 完成开发后，必须逐项验证以下清单均通过：
+
+100% 纯本地离线保证：代码库中无任何云端推理接口、无第三方 API Key 配置项；模型加载严格使用 local_files_only=True，Sidecar 严格仅绑定 127.0.0.1；断网状态下可完成从截图/导入 → 推理 → 编辑 → 动画/多格式导出的全流程。
+全链路自动化验证（无 GPU 环境亦可测）：在 --dev-mock 模式下，导入图片 → 实时逐笔流式绘制 → 中途取消并容错保留 → 自动去灰边 → 拉帘对比 → 图层隐藏/改字/全局换色 → 导出 SVGO .svg / 4x .png / 矢量 .pdf / React 代码 / 逐笔动画 .svg & .gif 全流程通过。
+真实模型关键补丁就位：单元测试确认 unlimited_svg_patch.py 能正确替换 modeling_unlimitedsvg.py 中的 .cuda() 硬编码；preprocess.py 对横图、竖图、带透明通道 PNG、带 EXIF 旋转 JPG 均输出准确的 2048×2048 灰底图与精确的 crop 坐标映射。
+跨平台工程构建绿灯：Rust cargo check / cargo test、前端 tsc --noEmit / vitest run / vite build、Python pytest 全部通过。
+安全与资源干净：流式 SVG 渲染器能过滤 <script> 与 onload= 等恶意注入；退出软件时本地 Python Sidecar 进程彻底退出无残留；点击「释放显存/内存」或触发空闲超时能成功释放模型占用。
