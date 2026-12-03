@@ -26,11 +26,12 @@
 | Apple Silicon，8 GB | MPS FP16，默认 12000 tokens，建议关闭其他大内存应用 |
 | 无 CUDA / Intel Mac | CPU 多线程，FP32 或节省内存的 BF16 |
 
-在 **设置 → 显存策略** 可固定 CPU 视觉编码与 GPU 4-bit 解码。长文本和复杂图形会显著增加耗时与内存。默认空闲 10 分钟自动卸载，也可手动点击顶部的内存按钮。Windows NVIDIA 默认使用 PyTorch 2.6.0 / cu126。Intel Mac 的兼容分支使用 PyTorch 2.2.2、torchvision 0.17.2 与 NumPy 1.x。官方 PyTorch 2.6 的 macOS 二进制面向 Apple Silicon。[PyTorch 2.6 文件](https://pypi.org/project/torch/2.6.0/#files) · [Intel Mac 兼容文件](https://pypi.org/project/torch/2.2.2/#files)
+在 **设置 → 显存策略** 可固定 CPU 视觉编码与 GPU 4-bit 解码。长文本和复杂图形会显著增加耗时与内存。模型默认空闲 10 分钟自动卸载。点顶栏的 **本地就绪 → 释放内存** 可以立即卸载。Windows NVIDIA 默认使用 PyTorch 2.6.0 / cu126。Intel Mac 的兼容分支使用 PyTorch 2.2.2、torchvision 0.17.2 与 NumPy 1.x。官方 PyTorch 2.6 的 macOS 二进制面向 Apple Silicon。[PyTorch 2.6 文件](https://pypi.org/project/torch/2.6.0/#files) · [Intel Mac 兼容文件](https://pypi.org/project/torch/2.2.2/#files)
 
 ## 工作台
 
-- 导入或拖放单张图，选择精准、均衡、艺术预设。绘制期间可查看 tokens/s、数量和图元数，随时停止并保留已完成部分。
+- 点顶栏的日月图标切换深浅外观，点应用名称旁的图标收放左侧栏。工作台会记住外观选择。
+- 导入或拖放单张图，在右侧选择精准、均衡或艺术预设。展开 **高级参数** 可调整 Temperature 与 Max Tokens，留空 Token 上限会使用本机推荐值。绘制期间，画布顶部显示生成速度和图元数，可以停止并保留已完成部分。
 - Windows 按 **Alt+Shift+V**，macOS 按 **Cmd+Shift+V** 框选当前屏幕。macOS 首次需在系统设置允许屏幕录制。可在设置中更改快捷键或关闭自动复制。
 - 在矢量、拉帘、半透明叠底和 XML 源码间切换。滚轮缩放，空格拖动或鼠标中键平移。可逆切换灰边裁切和底板移除。
 - 点击画布或图层树选中图元。双击图层名称重命名，拖到行首尾调整顺序，拖到组行中部移入该组。支持 50 步撤销和重做。

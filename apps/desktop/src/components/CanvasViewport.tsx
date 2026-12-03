@@ -1,63 +1,60 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import {
-  Columns2,
-  Code2,
-  Frame,
-  Layers2,
-  Minus,
-  Plus,
-  Scan,
-  FolderOpen,
-  Image as ImageIcon,
-} from 'lucide-react'
+import { ArrowLeftRight, Camera, FolderOpen, ImagePlus, Minus, Plus } from 'lucide-react'
 import { EditorState } from '@codemirror/state'
 import { EditorView, lineNumbers } from '@codemirror/view'
-import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language'
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { tags } from '@lezer/highlight'
 import { xml } from '@codemirror/lang-xml'
 import { useCanvas } from '../store/canvasStore'
 import { useApp } from '../store/appStore'
 import { samples, loadSample } from '../lib/samples'
-import { importFiles, report } from '../lib/workflow'
+import { beginSnip, importFiles, report } from '../lib/workflow'
 import { cleanSvg } from '../lib/svgPostProcess'
 import { StreamingBar } from './StreamingBar'
-import type { ViewMode } from '../types'
 
+const xmlColors = HighlightStyle.define([
+  { tag: tags.tagName, color: 'var(--code-tag)' },
+  { tag: tags.attributeName, color: 'var(--text)' },
+  { tag: tags.string, color: 'var(--code-value)' },
+  { tag: [tags.angleBracket, tags.punctuation, tags.comment], color: 'var(--muted)' },
+])
 function Source({ svg }: { svg: string }) {
   const host = useRef<HTMLDivElement>(null)
+  const editor = useRef<EditorView | null>(null)
   useEffect(() => {
     if (!host.current) return
     const view = new EditorView({
       parent: host.current,
       state: EditorState.create({
-        doc: svg ? cleanSvg(svg).replace(/></g, '>\n<') : '',
         extensions: [
           xml(),
           lineNumbers(),
           EditorView.lineWrapping,
           EditorState.readOnly.of(true),
           EditorView.editable.of(false),
-          syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-          EditorView.theme({
-            '&': { height: '100%', backgroundColor: 'var(--panel)', color: 'var(--text)' },
-            '.cm-gutters': {
-              backgroundColor: 'var(--raised)',
-              color: 'var(--muted)',
-              border: 'none',
-            },
-          }),
+          syntaxHighlighting(xmlColors),
         ],
       }),
     })
-    return () => view.destroy()
+    editor.current = view
+    return () => {
+      view.destroy()
+      editor.current = null
+    }
+  }, [])
+  useEffect(() => {
+    const view = editor.current
+    if (view)
+      view.dispatch({
+        changes: {
+          from: 0,
+          to: view.state.doc.length,
+          insert: svg ? cleanSvg(svg).replace(/></g, '>\n<') : '',
+        },
+      })
   }, [svg])
-  return <div className="sourceview" ref={host} />
+  return <div className="sourceview" aria-label="SVG 源码" ref={host} />
 }
-const modes = [
-  ['vector', '矢量', Frame],
-  ['split', '拉帘', Columns2],
-  ['onion', '叠底', Layers2],
-  ['source', '源码', Code2],
-] as const
 export function CanvasViewport({
   svg,
   onImport,
@@ -67,7 +64,8 @@ export function CanvasViewport({
   onImport: () => void
   count: number
 }) {
-  const { name, source, selected, mode, select, view, id, meta, crop } = useCanvas()
+  const { name, source, selected, mode, select, id, meta, crop } = useCanvas()
+  const content = !!(source || svg)
   const { busy } = useApp()
   const [zoom, setZoom] = useState(1),
     [offset, setOffset] = useState({ x: 0, y: 0 }),
@@ -86,7 +84,7 @@ export function CanvasViewport({
     const observer = new ResizeObserver(() => setArea([el.clientWidth, el.clientHeight]))
     observer.observe(el)
     return () => observer.disconnect()
-  }, [mode, source, svg === ''])
+  }, [mode, content])
   useEffect(() => {
     setZoom(1)
     setOffset({ x: 0, y: 0 })
@@ -106,14 +104,14 @@ export function CanvasViewport({
   }, [source])
   useEffect(() => {
     const el = viewport.current
-    if (!el) return
+    if (!el || !content) return
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       setZoom((v) => Math.max(0.1, Math.min(16, v * Math.exp(-e.deltaY * 0.002))))
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
-  }, [mode, source, svg === ''])
+  }, [mode, content])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
@@ -153,7 +151,6 @@ export function CanvasViewport({
         : { display: 'none' },
     )
   }, [svg, selected, zoom, mode, area, natural])
-  const content = !!(source || svg)
   const svgEl = svg ? new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement : null
   const vb = svgEl?.getAttribute('viewBox')?.split(/[ ,]+/).map(Number)
   const w = svgEl
@@ -169,45 +166,18 @@ export function CanvasViewport({
       .then((f) => importFiles([f]))
       .catch(report)
   return (
-    <section className="canvas-pane">
-      <div className="canvas-toolbar">
-        <div className="view-tabs">
-          {modes.map(([v, l, I]) => (
-            <button
-              key={v}
-              aria-pressed={v === mode}
-              className={v === mode ? 'active' : ''}
-              onClick={() => view(v as ViewMode)}
-            >
-              <I size={15} />
-              <span>{l}</span>
-            </button>
-          ))}
-        </div>
-        <div className="zoom">
-          <button title="缩小" onClick={() => setZoom((v) => Math.max(0.1, v / 1.25))}>
-            <Minus size={14} />
-          </button>
-          <span>{Math.round(zoom * 100)}%</span>
-          <button title="放大" onClick={() => setZoom((v) => Math.min(16, v * 1.25))}>
-            <Plus size={14} />
-          </button>
-          <button
-            title="适应画布"
-            onClick={() => {
-              setZoom(1)
-              setOffset({ x: 0, y: 0 })
-            }}
-          >
-            <Scan size={15} />
-          </button>
-        </div>
-      </div>
-      {mode === 'source' ? (
-        <Source svg={svg} />
+    <section className="canvas-pane" aria-label="画布工作区">
+      {content && mode === 'source' ? (
+        svg ? (
+          <div className="source-surface" style={{ fontSize: 13 * zoom }}>
+            <Source svg={svg} />
+          </div>
+        ) : (
+          <p className="source-empty">绘制开始后，可在此查看 SVG 源码。</p>
+        )
       ) : (
         <div
-          className={'viewport checker ' + (space ? 'panning' : '')}
+          className={'viewport' + (content ? '' : ' empty-viewport') + (space ? ' panning' : '')}
           ref={viewport}
           onPointerDown={(e) => {
             if (space || e.button === 1) {
@@ -231,6 +201,9 @@ export function CanvasViewport({
             <div
               ref={board}
               className="artboard"
+              role="group"
+              aria-label={name || '画板'}
+              title={(name || '画板') + ' · ' + Math.round(w) + ' × ' + Math.round(h) + ' px'}
               style={{
                 width: w * fit,
                 height: h * fit,
@@ -295,7 +268,7 @@ export function CanvasViewport({
                       }
                     }}
                   >
-                    ↔
+                    <ArrowLeftRight size={13} />
                   </button>
                 </div>
               )}
@@ -304,27 +277,46 @@ export function CanvasViewport({
           ) : (
             <div className="empty-art">
               <div className="empty-symbol">
-                <Frame size={28} />
+                <ImagePlus size={25} aria-hidden="true" />
               </div>
-              <h1>位图转矢量</h1>
-              <p>拖入图片，或从本地示例开始。</p>
-              <button className="primary" onClick={onImport}>
-                <FolderOpen size={16} />
-                选择图片
-              </button>
-              <div className="sample-list">
-                {samples.map((s) => (
-                  <button key={s.id} onClick={() => sample(s.id, s.name)}>
-                    <img src={'/samples/' + s.id + '.png'} alt="" />
-                    <b>{s.name}</b>
-                    <small>{s.kind}</small>
-                  </button>
-                ))}
+              <h1>拖入图片，或截图开始</h1>
+              <p>支持 PNG、JPG、WebP · 100% 本机离线转矢量</p>
+              <div className="empty-actions">
+                <button className="primary" onClick={onImport}>
+                  <FolderOpen size={15} />
+                  选择图片
+                </button>
+                <button onClick={beginSnip}>
+                  <Camera size={15} />
+                  截图转矢量
+                </button>
               </div>
+              <section className="samples" aria-labelledby="samples-title">
+                <h2 id="samples-title">内置示例</h2>
+                <div className="sample-list">
+                  {samples.map((s) => (
+                    <button
+                      key={s.id}
+                      onClick={() => sample(s.id, s.name)}
+                      title={s.name + ' · ' + s.kind}
+                    >
+                      <span className="sample-image">
+                        <img src={'/samples/' + s.id + '.png'} alt="" />
+                      </span>
+                      <span>{s.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
             </div>
           )}
-          {content && (mode === 'split' || mode === 'onion') && (
-            <label className="compare">
+        </div>
+      )}
+      <StreamingBar count={count} />
+      {content && (
+        <div className="canvas-controls">
+          {(mode === 'split' || mode === 'onion') && (
+            <label className="compare glass">
               <span>{mode === 'split' ? '原图 / 矢量' : '矢量不透明度'}</span>
               <input
                 aria-label="对比比例"
@@ -332,19 +324,38 @@ export function CanvasViewport({
                 value={mix}
                 onChange={(e) => setMix(+e.target.value)}
               />
-              {mix}%
+              <output>{mix}%</output>
             </label>
           )}
-          <StreamingBar count={count} />
+          <div className="zoom glass" role="group" aria-label="缩放控制">
+            <button
+              aria-label="缩小"
+              title="缩小"
+              onClick={() => setZoom((v) => Math.max(0.1, v / 1.25))}
+            >
+              <Minus size={14} />
+            </button>
+            <output>{Math.round(zoom * 100)}%</output>
+            <button
+              aria-label="放大"
+              title="放大"
+              onClick={() => setZoom((v) => Math.min(16, v * 1.25))}
+            >
+              <Plus size={14} />
+            </button>
+            <button
+              className="fit"
+              title="适应画布"
+              onClick={() => {
+                setZoom(1)
+                setOffset({ x: 0, y: 0 })
+              }}
+            >
+              适应
+            </button>
+          </div>
         </div>
       )}
-      <footer className="canvas-status">
-        <span>
-          <ImageIcon size={13} />
-          {name || '未打开图像'}
-        </span>
-        <span>{content ? Math.round(w) + ' × ' + Math.round(h) + ' px' : '本地工作区'}</span>
-      </footer>
     </section>
   )
 }

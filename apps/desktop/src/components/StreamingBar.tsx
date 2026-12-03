@@ -1,16 +1,21 @@
-import { Square, Activity, RotateCw } from 'lucide-react'
+import { Square, RotateCw } from 'lucide-react'
 import { useApp } from '../store/appStore'
 import { generate, report, stop } from '../lib/workflow'
 export function StreamingBar({ count }: { count: number }) {
   const { busy, stage, metrics, repaired } = useApp()
   if (!busy && !repaired) return null
   return (
-    <div className="streaming" role="status">
-      <Activity size={16} />
-      <span>{busy ? stage : '已保留部分绘制'}</span>
-      <small>
-        {metrics.tokens_per_sec.toFixed(1)} tok/s · {metrics.token_count} tokens · {count} 图元
-      </small>
+    <div className="streaming glass" role="group" aria-label="生成进度" data-running={busy}>
+      <i className="stream-dot" aria-hidden="true" />
+      <span className="stream-stage" role="status" title={stage}>
+        {busy ? stage : '已保留部分绘制'}
+      </span>
+      <span className="stream-value" title={'已生成 ' + metrics.token_count + ' tokens'}>
+        {metrics.tokens_per_sec.toFixed(1)} <small>Tokens/s</small>
+      </span>
+      <span className="stream-value" title="已生成图元">
+        {count} <small>图元</small>
+      </span>
       <button
         onClick={() => {
           if (busy) void stop()

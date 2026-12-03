@@ -1,16 +1,5 @@
 import { useMemo, useState } from 'react'
-import {
-  Crosshair,
-  Blend,
-  Aperture,
-  Play,
-  Clapperboard,
-  Copy,
-  Download,
-  RotateCcw,
-  RotateCw,
-  Settings2,
-} from 'lucide-react'
+import { ChevronRight, Clapperboard, Copy, Download, Undo2, Redo2 } from 'lucide-react'
 import { useCanvas } from '../store/canvasStore'
 import { useApp } from '../store/appStore'
 import { useSettings } from '../store/settingsStore'
@@ -29,11 +18,105 @@ import { componentCode } from '../lib/svgCodegen'
 import { copy, saveBlob, saveNative } from '../api/local'
 import { generate, notify, report, stop } from '../lib/workflow'
 import type { ExportType } from '../types'
+import { SegmentedControl } from './SegmentedControl'
 const presets = [
-  ['precise', '精准', '界面、图表与标识', Crosshair],
-  ['balanced', '均衡', '图标与平面插画', Blend],
-  ['artistic', '艺术', '照片与自然风景', Aperture],
+  {
+    value: 'precise',
+    label: '精准',
+    detail: 'UI、CAD 与 Logo，优先几何和文字精度。',
+    temperature: 0,
+  },
+  {
+    value: 'balanced',
+    label: '均衡',
+    detail: '适合图标与插画，兼顾轮廓和细节。',
+    temperature: 0.3,
+  },
+  {
+    value: 'artistic',
+    label: '艺术',
+    detail: '适合照片与风景，自由表现形状和色彩。',
+    temperature: 0.7,
+  },
 ] as const
+const tabs = ['生成', '文字', '配色', '导出'].map((t) => ({ value: t, label: t }))
+
+function AdvancedParameters({ presetTemperature }: { presetTemperature: number }) {
+  const { temperature, maxTokens, set } = useSettings()
+  const recommended = useApp((s) => s.hardware?.default_max_tokens ?? 30000)
+  const [error, setError] = useState('')
+  return (
+    <details className="advanced">
+      <summary>
+        <ChevronRight size={13} />
+        高级参数
+      </summary>
+      <div className="advanced-fields">
+        <label className="parameter">
+          <span>
+            Temperature <output>{(temperature ?? presetTemperature).toFixed(2)}</output>
+          </span>
+          <input
+            aria-label="Temperature"
+            type="range"
+            min="0"
+            max="2"
+            step="0.05"
+            value={temperature ?? presetTemperature}
+            onChange={(e) => set({ temperature: +e.target.value })}
+          />
+        </label>
+        <label className="parameter">
+          Max Tokens
+          <input
+            aria-label="Max Tokens"
+            type="number"
+            min="4096"
+            max="30000"
+            step="1"
+            key={maxTokens}
+            defaultValue={maxTokens || ''}
+            placeholder={'自动 · ' + recommended}
+            onInput={() => setError('')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
+            onBlur={({ currentTarget: field }) => {
+              if (
+                !field.validity.badInput &&
+                (!field.value || field.valueAsNumber === 0 || field.validity.valid)
+              ) {
+                set({ maxTokens: field.valueAsNumber || 0 })
+                if (!field.valueAsNumber) field.value = ''
+                setError('')
+              } else {
+                field.value = maxTokens ? String(maxTokens) : ''
+                setError('可输入 4096–30000 的整数，留空使用本机推荐值。')
+              }
+            }}
+          />
+        </label>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        {(temperature != null || maxTokens !== 0) && (
+          <button
+            className="reset-params"
+            onClick={() => {
+              set({ temperature: null, maxTokens: 0 })
+              setError('')
+            }}
+          >
+            恢复推荐值
+          </button>
+        )}
+      </div>
+    </details>
+  )
+}
+
 export function RightInspector({ svg }: { svg: string }) {
   const [tab, setTab] = useState('生成'),
     [font, setFont] = useState('Microsoft YaHei'),
@@ -46,6 +129,7 @@ export function RightInspector({ svg }: { svg: string }) {
   const colors = useMemo(() => (doc ? palette(doc) : []), [doc])
   const compressed = useMemo(() => (tab === '导出' && svg ? optimized(svg) : ''), [tab, svg])
   const title = (c.name || 'traceon').replace(/\.[^.]+$/, '')
+  const preset = presets.find((option) => option.value === prefs.preset) ?? presets[0]
   const setAttr = (id: string, key: string, value: string) =>
     c.edit((root) => {
       const n = nodeById(root, id)
@@ -67,65 +151,57 @@ export function RightInspector({ svg }: { svg: string }) {
       notify(format.toUpperCase() + ' 已保存。')
   }
   return (
-    <aside className="right panel">
-      <nav className="tabs">
-        {['生成', '文字', '配色', '导出'].map((t) => (
-          <button className={t === tab ? 'active' : ''} key={t} onClick={() => setTab(t)}>
-            {t}
-          </button>
-        ))}
-      </nav>
+    <aside className="right panel" id="right-inspector" aria-label="检查器">
+      <div className="panel-tabs">
+        <SegmentedControl label="检查器面板" options={tabs} value={tab} onChange={setTab} />
+      </div>
       <div className="inspector-scroll">
         {tab === '生成' ? (
           <>
-            <div className="side-heading">
+            <section className="inspector-section">
               <h2>场景预设</h2>
-              <Settings2 size={15} />
-            </div>
-            <div className="presets">
-              {presets.map(([v, label, detail, I]) => (
-                <button
-                  className={'preset ' + (prefs.preset === v ? 'chosen' : '')}
-                  key={v}
-                  onClick={() => prefs.set({ preset: v })}
-                >
-                  <I size={18} />
-                  <span>
-                    <b>{label}</b>
-                    <small>{detail}</small>
-                  </span>
-                  <i />
-                </button>
-              ))}
-            </div>
-            <section className="group">
+              <SegmentedControl
+                label="场景预设"
+                options={presets}
+                value={preset.value}
+                onChange={(value) => {
+                  if (value !== prefs.preset) prefs.set({ preset: value, temperature: null })
+                }}
+              />
+              <p className="preset-description">{preset.detail}</p>
+              <AdvancedParameters presetTemperature={preset.temperature} />
+            </section>
+            <section className="inspector-section restoration">
               <h2>画布还原</h2>
-              <label className="toggle-row">
-                自动裁切灰边
-                <input
-                  type="checkbox"
-                  checked={c.crop}
-                  onChange={(e) => c.setFlags({ crop: e.target.checked })}
-                />
-              </label>
-              <label className="toggle-row">
-                移除纯色底板
-                <input
-                  type="checkbox"
-                  checked={c.strip}
-                  onChange={(e) => c.setFlags({ strip: e.target.checked })}
-                />
-              </label>
+              <div className="switch-group">
+                <label className="toggle-row">
+                  自动裁切灰边
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={c.crop}
+                    onChange={(e) => c.setFlags({ crop: e.target.checked })}
+                  />
+                </label>
+                <label className="toggle-row">
+                  移除纯色底板
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={c.strip}
+                    onChange={(e) => c.setFlags({ strip: e.target.checked })}
+                  />
+                </label>
+              </div>
             </section>
             <button
-              className="primary wide"
+              className="primary wide generate"
               disabled={!c.source}
               onClick={() => {
                 if (a.busy) void stop()
                 else void generate().catch(report)
               }}
             >
-              <Play size={15} />
               {a.busy ? '停止绘制' : '开始本地转矢量'}
             </button>
           </>
@@ -270,30 +346,46 @@ export function RightInspector({ svg }: { svg: string }) {
         )}
       </div>
       <div className="inspector-bottom">
-        <div className="edit-controls">
-          <span>编辑历史</span>
-          <button title="撤销 Ctrl/Cmd+Z" disabled={!c.past.length || a.busy} onClick={c.undo}>
-            <RotateCcw size={15} />
+        <div className="actions-heading">
+          <h2>画布操作</h2>
+          <div className="edit-controls" role="group" aria-label="编辑历史">
+            <button
+              className="icon"
+              aria-label="撤销"
+              title="撤销 Ctrl/Cmd+Z"
+              disabled={!c.past.length || a.busy}
+              onClick={c.undo}
+            >
+              <Undo2 size={15} />
+            </button>
+            <button
+              className="icon"
+              aria-label="重做"
+              title="重做"
+              disabled={!c.future.length || a.busy}
+              onClick={c.redo}
+            >
+              <Redo2 size={15} />
+            </button>
+          </div>
+        </div>
+        <div className="action-pair">
+          <button disabled={!svg || a.busy} onClick={() => a.set({ dialog: 'animation' })}>
+            <Clapperboard size={16} />
+            逐笔动画
           </button>
-          <button title="重做" disabled={!c.future.length || a.busy} onClick={c.redo}>
-            <RotateCw size={15} />
+          <button
+            disabled={!svg || a.busy}
+            onClick={() =>
+              copy(optimized(svg))
+                .then(() => notify('SVG 已复制，可以粘贴到设计软件。'))
+                .catch(report)
+            }
+          >
+            <Copy size={15} />
+            复制 SVG
           </button>
         </div>
-        <button disabled={!svg || a.busy} onClick={() => a.set({ dialog: 'animation' })}>
-          <Clapperboard size={16} />
-          逐笔动画
-        </button>
-        <button
-          disabled={!svg || a.busy}
-          onClick={() =>
-            copy(optimized(svg))
-              .then(() => notify('SVG 已复制，可以粘贴到设计软件。'))
-              .catch(report)
-          }
-        >
-          <Copy size={15} />
-          复制 SVG 到设计软件
-        </button>
       </div>
     </aside>
   )

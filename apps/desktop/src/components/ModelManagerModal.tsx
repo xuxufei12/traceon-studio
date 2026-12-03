@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Database, FolderOpen, Download, CheckCircle2 } from 'lucide-react'
 import { api, chooseFolder, errorText, events } from '../api/local'
 import { useApp } from '../store/appStore'
-import { refresh } from '../lib/workflow'
+import { refresh, release } from '../lib/workflow'
 import type { DownloadProgress } from '../types'
 import { Modal } from './Modal'
 export function ModelControls({ onBusy }: { onBusy: (v: boolean) => void }) {
@@ -126,11 +126,48 @@ export function ModelControls({ onBusy }: { onBusy: (v: boolean) => void }) {
   )
 }
 export function ModelManagerModal() {
-  const set = useApp((s) => s.set),
+  const { health, set, busy: generating } = useApp(),
     [busy, setBusy] = useState(false)
+  const [releasing, setReleasing] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  async function unload() {
+    setReleasing(true)
+    try {
+      await release()
+      setFeedback('已释放模型内存，下次绘制时会自动载入。')
+    } catch (error) {
+      setFeedback(errorText(error))
+    } finally {
+      setReleasing(false)
+    }
+  }
   return (
-    <Modal title="模型管理" close={() => set({ dialog: null })} locked={busy}>
+    <Modal title="模型管理" close={() => set({ dialog: null })} locked={busy || releasing}>
       <ModelControls onBusy={setBusy} />
+      {health && (
+        <div className="runtime-row">
+          <span>
+            {health.device === 'mock'
+              ? '测试模式'
+              : [
+                  health.device.toUpperCase(),
+                  health.precision.toUpperCase(),
+                  health.cpu_vision && 'CPU 视觉',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+            <small>已用内存 {Math.round(health.memory_used_mb)} MB</small>
+          </span>
+          <button title="释放内存" disabled={busy || generating || releasing} onClick={unload}>
+            释放内存
+          </button>
+        </div>
+      )}
+      {feedback && (
+        <p className="hint" role="status">
+          {feedback}
+        </p>
+      )}
     </Modal>
   )
 }

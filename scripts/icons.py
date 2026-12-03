@@ -5,13 +5,13 @@ p = Path(__file__).resolve().parents[1] / "apps/desktop/src-tauri/icons"
 p.mkdir(exist_ok=True)
 im = Image.new("RGBA", (1024, 1024))
 d = ImageDraw.Draw(im)
-d.rounded_rectangle((8, 8, 1016, 1016), radius=228, fill="#142330")
+d.rounded_rectangle((8, 8, 1016, 1016), radius=228, fill="#0A84FF")
 d.polygon(
     [(156, 437), (417, 198), (864, 198), (728, 341), (474, 341), (295, 511)],
-    fill="#a4e5df",
+    fill="#FFFFFF",
 )
-d.polygon([(420, 405), (690, 405), (398, 819), (219, 819)], fill="#70c8de")
-d.polygon([(694, 473), (862, 473), (617, 817), (451, 817)], fill="#f5ba71")
+d.polygon([(420, 405), (690, 405), (398, 819), (219, 819)], fill="#FFFFFF")
+d.polygon([(694, 473), (862, 473), (617, 817), (451, 817)], fill="#FFFFFF")
 for size, name in [(32, "32x32"), (128, "128x128"), (256, "128x128@2x")]:
     im.resize((size, size), Image.Resampling.LANCZOS).save(p / (name + ".png"))
 im.save(

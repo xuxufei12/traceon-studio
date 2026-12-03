@@ -50,7 +50,7 @@ export function AnimationModal({ svg, name }: { svg: string; name: string }) {
   }
   return (
     <Modal title="逐笔动画" close={() => set({ dialog: null })} wide locked={progress >= 0}>
-      <div className="animation-preview checker">
+      <div className="animation-preview">
         <img key={key} src={svgUri(animated) + '#' + key} alt="逐笔生长动画预览" />
         <button title="重新播放" onClick={() => setKey((k) => k + 1)}>
           <Play size={15} />
@@ -115,6 +115,7 @@ export function AnimationModal({ svg, name }: { svg: string; name: string }) {
           <label>
             <input
               type="checkbox"
+              role="switch"
               checked={opt.loop}
               onChange={(e) => change({ loop: e.target.checked })}
             />
@@ -123,6 +124,7 @@ export function AnimationModal({ svg, name }: { svg: string; name: string }) {
           <label>
             <input
               type="checkbox"
+              role="switch"
               checked={opt.hold}
               onChange={(e) => change({ hold: e.target.checked })}
             />

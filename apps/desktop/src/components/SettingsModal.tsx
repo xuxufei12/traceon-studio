@@ -108,6 +108,7 @@ export function SettingsModal() {
         截图绘制后自动复制
         <input
           type="checkbox"
+          role="switch"
           checked={v.autoCopy}
           onChange={(e) => change({ autoCopy: e.target.checked })}
         />

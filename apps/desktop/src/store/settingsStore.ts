@@ -4,6 +4,7 @@ import type { Device, Precision, Preset } from '../types'
 export type Preferences = {
   theme: 'dark' | 'light'
   preset: Preset
+  temperature: number | null
   device: Device
   precision: Precision
   offload: 'auto' | 'vision-cpu' | 'off'
@@ -15,6 +16,7 @@ export type Preferences = {
 const defaults: Preferences = {
   theme: 'dark',
   preset: 'precise',
+  temperature: null,
   device: 'auto',
   precision: 'auto',
   offload: 'auto',

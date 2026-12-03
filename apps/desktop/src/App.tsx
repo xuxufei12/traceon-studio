@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
-import { ShieldCheck, X, Database } from 'lucide-react'
+import { X } from 'lucide-react'
 import { TitleBar } from './components/TitleBar'
 import { LeftSidebar } from './components/LeftSidebar'
 import { RightInspector } from './components/RightInspector'
@@ -12,20 +12,49 @@ import { LocalSetupWizard } from './components/LocalSetupWizard'
 import { useApp } from './store/appStore'
 import { useCanvas } from './store/canvasStore'
 import { useBatch } from './store/batchStore'
-import { useSettings } from './store/settingsStore'
 import { api, bitmapBlob, desktop, saveHistory, thumbnail } from './api/local'
 import { importFiles, initialize, report } from './lib/workflow'
 import { postProcess } from './lib/svgPostProcess'
 import { geometry, parseSvg } from './lib/svgStreamParser'
 import type { Health } from './types'
+
+function useNarrowerThan(width: number) {
+  const query = useMemo(() => window.matchMedia('(max-width: ' + width + 'px)'), [width])
+  const [matches, setMatches] = useState(query.matches)
+  useEffect(() => {
+    const update = () => setMatches(query.matches)
+    query.addEventListener('change', update)
+    update()
+    return () => query.removeEventListener('change', update)
+  }, [query])
+  return matches
+}
+
 export default function App() {
   const a = useApp(),
     c = useCanvas(),
-    theme = useSettings((s) => s.theme),
     input = useRef<HTMLInputElement>(null)
+  const compactLeft = useNarrowerThan(899),
+    compactRight = useNarrowerThan(699)
+  const [leftCollapsed, setLeftCollapsed] = useState(false)
+  const [drawer, setDrawer] = useState<'left' | 'right' | null>(null)
+  const leftOpen = compactLeft ? drawer === 'left' : !leftCollapsed
+  const rightOpen = !compactRight || drawer === 'right'
+  const overlayOpen = (compactLeft && drawer === 'left') || (compactRight && drawer === 'right')
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-  }, [theme])
+    setDrawer(null)
+  }, [compactLeft, compactRight])
+  useEffect(() => {
+    if (!overlayOpen) return
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !useApp.getState().dialog) setDrawer(null)
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [overlayOpen])
+  useEffect(() => {
+    document.title = c.name ? c.name + ' · TraceOn Studio' : 'TraceOn Studio'
+  }, [c.name])
   useEffect(() => {
     void initialize().catch((e) => {
       report(e)
@@ -156,27 +185,24 @@ export default function App() {
           e.target.value = ''
         }}
       />
-      <TitleBar onImport={() => input.current?.click()} />
-      <div className="workarea">
+      <TitleBar
+        onImport={() => input.current?.click()}
+        leftOpen={leftOpen}
+        onToggleLeft={() =>
+          compactLeft ? setDrawer(leftOpen ? null : 'left') : setLeftCollapsed(!leftCollapsed)
+        }
+        compactInspector={compactRight}
+        rightOpen={rightOpen}
+        onToggleRight={() => setDrawer(rightOpen ? null : 'right')}
+      />
+      <div className="workarea" data-left-open={leftOpen} data-right-open={rightOpen}>
         <LeftSidebar onImport={() => input.current?.click()} />
         <CanvasViewport svg={svg} count={count} onImport={() => input.current?.click()} />
         <RightInspector svg={svg} />
+        {overlayOpen && (
+          <button className="drawer-scrim" aria-label="收起侧栏" onClick={() => setDrawer(null)} />
+        )}
       </div>
-      <footer className="app-status">
-        <span>
-          <ShieldCheck size={13} />
-          本机离线工作区
-        </span>
-        <button onClick={() => a.set({ dialog: a.health ? 'models' : 'setup' })}>
-          <Database size={12} />
-          {a.health?.device === 'mock'
-            ? '开发测试引擎'
-            : a.model?.ready
-              ? 'Unlimited-SVG 已就绪'
-              : '配置本地模型'}
-        </button>
-        <span>{count} 个图元</span>
-      </footer>
       {a.dialog === 'setup' && <LocalSetupWizard />}
       {a.dialog === 'models' && <ModelManagerModal />}
       {a.dialog === 'settings' && <SettingsModal />}

@@ -27,10 +27,11 @@ import { optimized } from '../lib/svgPostProcess'
 import { clearHistory, chooseFolder, listHistory } from '../api/local'
 import { notify, openHistory, pauseBatch, report, runBatch } from '../lib/workflow'
 import type { HistoryRow } from '../types'
+import { SegmentedControl } from './SegmentedControl'
 const tabs = [
-  ['layers', '图层', Layers],
-  ['batch', '批量', FolderTree],
-  ['history', '历史', History],
+  { value: 'layers', label: '图层' },
+  { value: 'batch', label: '批量' },
+  { value: 'history', label: '历史' },
 ] as const
 const states = {
   waiting: '等待',
@@ -94,39 +95,43 @@ export function LeftSidebar({ onImport }: { onImport: () => void }) {
     notify('已导出 ' + count + ' 个 SVG 文件。')
   }
   return (
-    <aside className="left panel">
-      <nav className="tabs">
-        {tabs.map(([v, l, I]) => (
-          <button className={left === v ? 'active' : ''} key={v} onClick={() => set({ left: v })}>
-            <I size={14} />
-            {l}
-          </button>
-        ))}
-      </nav>
+    <aside className="left panel" id="left-sidebar" aria-label="资源侧栏">
+      <div className="panel-tabs">
+        <SegmentedControl
+          label="资源面板"
+          options={tabs}
+          value={left}
+          onChange={(left) => set({ left })}
+        />
+      </div>
       {left === 'layers' ? (
         <>
-          <div className="side-heading">
-            <h2>图层树</h2>
-            <span className="counter">{rows.length}</span>
-          </div>
-          <label className="filter">
-            <ListFilter size={14} />
-            <select
-              aria-label="筛选图层"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="all">全部图元</option>
-              <option value="text">仅看文字</option>
-              <option value="path">仅看路径</option>
-              <option value="bg">仅看底板</option>
-            </select>
-          </label>
-          <div className="layer-list" ref={list}>
+          {rows.length > 0 && (
+            <>
+              <div className="side-heading">
+                <h2>图层树</h2>
+                <span className="counter">{rows.length}</span>
+              </div>
+              <label className="filter">
+                <ListFilter size={14} />
+                <select
+                  aria-label="筛选图层"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                >
+                  <option value="all">全部图元</option>
+                  <option value="text">仅看文字</option>
+                  <option value="path">仅看路径</option>
+                  <option value="bg">仅看底板</option>
+                </select>
+              </label>
+            </>
+          )}
+          <div className={'layer-list' + (rows.length ? '' : ' empty-list')} ref={list}>
             {!rows.length ? (
               <div className="panel-empty">
-                <Layers size={24} />
-                <span>绘制完成后在此管理图层</span>
+                <Layers size={23} aria-hidden="true" />
+                <span>暂无图层</span>
               </div>
             ) : (
               shown.map((n) => {
@@ -198,7 +203,7 @@ export function LeftSidebar({ onImport }: { onImport: () => void }) {
                       title={n.name}
                     >
                       <I size={13} />
-                      {n.name}
+                      <span>{n.name}</span>
                     </button>
                     {rename === n.id && (
                       <input
@@ -254,7 +259,7 @@ export function LeftSidebar({ onImport }: { onImport: () => void }) {
             <h2>批量队列</h2>
             <button onClick={onImport}>添加图片</button>
           </div>
-          <div className="list-scroll">
+          <div className={'list-scroll' + (batch.items.length ? '' : ' empty-list')}>
             {batch.items.map((i) => (
               <div className="queue-row" key={i.id}>
                 <div>
@@ -315,7 +320,7 @@ export function LeftSidebar({ onImport }: { onImport: () => void }) {
               <Trash2 size={14} />
             </button>
           </div>
-          <div className="list-scroll">
+          <div className={'list-scroll' + (history.length ? '' : ' empty-list')}>
             {history.map((h) => (
               <button
                 key={h.id}

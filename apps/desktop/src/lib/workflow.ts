@@ -27,6 +27,10 @@ import { buildRenderablePartialSvg, safeSvg } from './svgStreamParser'
 import { markBackground, optimized, postProcess } from './svgPostProcess'
 export const notify = (notice: string) => useApp.getState().set({ notice })
 export const report = (e: unknown) => notify(errorText(e))
+export const beginSnip = () => {
+  if (desktop) void invoke('begin_snip').catch(report)
+  else notify('请在桌面程序中使用截图转矢量。')
+}
 export async function refresh() {
   const [hardware, health, model] = await Promise.all([
     api<Hardware>('/hardware'),
@@ -145,6 +149,7 @@ export async function generate(
       JSON.stringify({
         task_id: taskId,
         preset: prefs.preset,
+        temperature: prefs.temperature ?? undefined,
         max_new_tokens: prefs.maxTokens || a.hardware?.default_max_tokens || 30000,
         device: prefs.device,
         precision: prefs.precision,
