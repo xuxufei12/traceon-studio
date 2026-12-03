@@ -12,6 +12,7 @@ export type Preferences = {
   idle: 0 | 5 | 10 | 30
   shortcut: string
   autoCopy: boolean
+  closeToTray: boolean
 }
 const defaults: Preferences = {
   theme: 'dark',
@@ -24,6 +25,7 @@ const defaults: Preferences = {
   idle: 10,
   shortcut: /Mac/.test(navigator.platform) ? 'Super+Shift+V' : 'Alt+Shift+V',
   autoCopy: true,
+  closeToTray: false,
 }
 export const useSettings = create<Preferences & { set: (patch: Partial<Preferences>) => void }>()(
   persist((set) => ({ ...defaults, set: (patch) => set(patch) }), {

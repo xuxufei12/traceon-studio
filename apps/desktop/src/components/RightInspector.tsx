@@ -117,6 +117,44 @@ function AdvancedParameters({ presetTemperature }: { presetTemperature: number }
   )
 }
 
+function PaletteRows({ colors }: { colors: [string, number][] }) {
+  const { raw, edit, endEdit } = useCanvas()
+  const [session, setSession] = useState<{
+    rows: typeof colors
+    base: string
+    after: string
+    from: string
+    to: string
+  } | null>(null)
+  const active = session?.after === raw ? session : null
+  const rows = active?.rows ?? colors
+  return rows.map(([color, n]) => {
+    const value = active?.from === color ? active.to : color
+    return (
+      <label className="swatch-row" key={color}>
+        <input
+          type="color"
+          aria-label={'替换颜色 ' + value}
+          value={value}
+          onChange={(e) => {
+            const to = e.target.value
+            const base = active?.from === color ? active.base : raw
+            // Repaint the original swatch even when it passes through another existing color.
+            edit((root) => swapColor(root, color, to), 'palette:' + color, base)
+            setSession({ rows, base, after: useCanvas.getState().raw, from: color, to })
+          }}
+          onBlur={() => {
+            setSession(null)
+            endEdit()
+          }}
+        />
+        <span>{value.toUpperCase()}</span>
+        <small>{n} 处</small>
+      </label>
+    )
+  })
+}
+
 export function RightInspector({ svg }: { svg: string }) {
   const [tab, setTab] = useState('生成'),
     [font, setFont] = useState('Microsoft YaHei'),
@@ -131,14 +169,17 @@ export function RightInspector({ svg }: { svg: string }) {
   const title = (c.name || 'traceon').replace(/\.[^.]+$/, '')
   const preset = presets.find((option) => option.value === prefs.preset) ?? presets[0]
   const setAttr = (id: string, key: string, value: string) =>
-    c.edit((root) => {
-      const n = nodeById(root, id)
-      if (n) {
-        n.style.removeProperty(key)
-        if (value) n.setAttribute(key, value)
-        else n.removeAttribute(key)
-      }
-    })
+    c.edit(
+      (root) => {
+        const n = nodeById(root, id)
+        if (n) {
+          n.style.removeProperty(key)
+          if (value) n.setAttribute(key, value)
+          else n.removeAttribute(key)
+        }
+      },
+      id + ':' + key,
+    )
   async function deliver() {
     if (!svg) return
     if (format === 'react' || format === 'vue' || format === 'uri') {
@@ -244,8 +285,12 @@ export function RightInspector({ svg }: { svg: string }) {
                         aria-label="文字内容"
                         value={textValue(n)}
                         onChange={(e) =>
-                          c.edit((root) => updateText(nodeById(root, id)!, e.target.value))
+                          c.edit(
+                            (root) => updateText(nodeById(root, id)!, e.target.value),
+                            id + ':text',
+                          )
                         }
+                        onBlur={c.endEdit}
                       />
                       <div className="attr-grid">
                         {['font-size', 'font-weight', 'x', 'y'].map((k, i) => (
@@ -255,6 +300,7 @@ export function RightInspector({ svg }: { svg: string }) {
                               aria-label={k}
                               value={n.style.getPropertyValue(k) || n.getAttribute(k) || ''}
                               onChange={(e) => setAttr(id, k, e.target.value)}
+                              onBlur={c.endEdit}
                             />
                           </label>
                         ))}
@@ -268,6 +314,7 @@ export function RightInspector({ svg }: { svg: string }) {
                             '#000000'
                           }
                           onChange={(e) => setAttr(id, 'fill', e.target.value)}
+                          onBlur={c.endEdit}
                         />
                       </label>
                     </div>
@@ -278,18 +325,7 @@ export function RightInspector({ svg }: { svg: string }) {
         ) : tab === '配色' ? (
           <>
             <h2 className="inside-heading">全图配色</h2>
-            {colors.map(([color, n]) => (
-              <label className="swatch-row" key={color}>
-                <input
-                  aria-label={'替换颜色 ' + color}
-                  type="color"
-                  value={color}
-                  onChange={(e) => c.edit((root) => swapColor(root, color, e.target.value))}
-                />
-                <span>{color.toUpperCase()}</span>
-                <small>{n} 处</small>
-              </label>
-            ))}
+            <PaletteRows colors={colors} />
             {!colors.length && <p className="hint">完成绘制后可替换填充和描边颜色。</p>}
           </>
         ) : (

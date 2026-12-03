@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import shutil
 import struct
 import threading
@@ -35,13 +36,22 @@ def digest(file, entry, cancel=None):
 def matches(file, entry, deep=True, cancel=None):
     if not file.is_file():
         return False
-    if entry["name"] == PATCH_FILE and file.stat().st_size < 1024**2:
-        data = file.read_bytes()
-        original = data.replace(
-            NEW.encode(), b"images_seq_mask[idx].unsqueeze(-1).cuda()"
-        )
+    if entry["name"].endswith((".py", ".json")):
+        if cancel and cancel.is_set():
+            raise InterruptedError("下载已暂停")
+        if file.stat().st_size > 2 * entry["size"] + len(NEW):
+            return False
+        data = file.read_bytes().replace(b"\r\n", b"\n")
+        if entry["name"] == PATCH_FILE:
+            data = data.replace(
+                NEW.encode(), b"images_seq_mask[idx].unsqueeze(-1).cuda()"
+            )
+        if len(data) != entry["size"]:
+            return False
+        if entry["sha256"]:
+            return hashlib.sha256(data).hexdigest() == entry["sha256"]
         return (
-            hashlib.sha1(f"blob {len(original)}\0".encode() + original).hexdigest()
+            hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
             == entry["git"]
         )
     if file.stat().st_size != entry["size"]:
@@ -95,9 +105,12 @@ class ModelManager:
         # The model uses executable custom modules. Verify them even in a fast status check.
         invalid = []
         for f in FILES:
-            if f["name"] in ("LICENSE", "configuration.json", "processor_config.json"):
-                continue
             file = path / f["name"]
+            if f["name"] == "LICENSE" or (
+                f["name"] in ("configuration.json", "processor_config.json")
+                and not file.exists()
+            ):
+                continue
             if not matches(file, f, deep or file.suffix in (".py", ".json")):
                 invalid.append(f["name"])
             elif file.suffix == ".safetensors" and not validate_shard(file):
@@ -111,7 +124,58 @@ class ModelManager:
             raise ValueError("模型文件缺失或校验不匹配：" + "、".join(missing))
         self.save(model_path=str(path))
         self.path = path
+        self.clear_quant_cache()
         return self.status()
+
+    def quant_caches(self):
+        cache = self.root / "cache"
+        if not cache.is_dir() or cache.resolve().parent != self.root.resolve():
+            return
+        for folder in cache.glob("quant-*"):
+            if (
+                not re.fullmatch(r"quant-[0-9a-f]{16}", folder.name)
+                or not folder.is_dir()
+            ):
+                continue
+            resolved = folder.resolve()
+            if (
+                folder.is_symlink()
+                or folder.is_junction()
+                or resolved.parent != cache.resolve()
+                or self.path.resolve().is_relative_to(resolved)
+            ):
+                continue
+            # V1 created only flat caches. Leave unrecognized user data and links alone.
+            try:
+                files = list(folder.iterdir())
+                if all(
+                    p.is_file()
+                    and not p.is_symlink()
+                    and (
+                        p.suffix in (".json", ".py", ".part")
+                        or p.name == "model.safetensors"
+                    )
+                    for p in files
+                ):
+                    size = sum(p.stat().st_size for p in files)
+                else:
+                    continue
+            except FileNotFoundError:
+                continue  # A concurrent cache cleanup has already removed it.
+            yield folder, size
+
+    def clear_quant_cache(self, *, strict=False):
+        freed = 0
+        for folder, size in list(self.quant_caches()):
+            try:
+                shutil.rmtree(folder)
+                freed += size
+            except FileNotFoundError:
+                continue
+            except OSError:
+                if strict:
+                    raise
+        return freed
 
     def status(self):
         missing = self.inspect(self.path)
@@ -126,6 +190,8 @@ class ModelManager:
             default_path=str(self.default),
             size_bytes=used,
             missing_files=missing,
+            cache_dir=str(self.root / "cache"),
+            quant_cache_bytes=sum(size for _, size in self.quant_caches()),
             download=self.progress,
         )
 
@@ -146,6 +212,70 @@ class ModelManager:
                 shutil.copyfile(src, tmp)
                 tmp.replace(dst)
         return self.bind(path)
+
+    def receive(self, url, headers, part, entry):
+        expected = entry["size"]
+        for attempt in range(6):
+            if self.cancel.is_set():
+                raise InterruptedError("下载已暂停")
+            offset = part.stat().st_size if part.exists() else 0
+            if offset >= expected and part.exists():
+                if matches(part, entry, cancel=self.cancel):
+                    return
+                part.unlink()
+                offset = 0
+            request_headers = dict(headers)
+            if offset:
+                request_headers["Range"] = f"bytes={offset}-"
+            try:
+                with requests.get(
+                    url, headers=request_headers, stream=True, timeout=(12, 35)
+                ) as resp:
+                    if resp.status_code == 416:
+                        if part.is_file() and matches(part, entry, cancel=self.cancel):
+                            return
+                        part.unlink(missing_ok=True)
+                        raise requests.ConnectionError(
+                            "服务器拒绝断点，重新获取完整文件。"
+                        )
+                    resp.raise_for_status()
+                    if resp.status_code == 206:
+                        span = re.fullmatch(
+                            r"bytes (\d+)-(\d+)/(\d+)",
+                            resp.headers.get("Content-Range", ""),
+                        )
+                        if (
+                            not span
+                            or int(span[1]) != offset
+                            or not offset <= int(span[2]) < expected
+                            or int(span[3]) != expected
+                        ):
+                            part.unlink(missing_ok=True)
+                            raise requests.ConnectionError("服务器返回了不一致的断点。")
+                    else:
+                        offset = 0
+                    with part.open("ab" if offset else "wb") as dest:
+                        for block in resp.iter_content(1024**2):
+                            if self.cancel.is_set():
+                                raise InterruptedError("下载已暂停")
+                            if offset + len(block) > expected:
+                                raise ValueError("服务器返回的文件大于模型清单记录。")
+                            dest.write(block)
+                            offset += len(block)
+                            yield offset, len(block)
+                if offset == expected and matches(part, entry, cancel=self.cancel):
+                    return
+                raise requests.ConnectionError("下载不完整或校验失败。")
+            except requests.RequestException as exc:
+                code = exc.response.status_code if exc.response is not None else None
+                if code is not None and code not in (408, 425, 429) and code < 500:
+                    raise
+                if attempt == 5:
+                    raise ValueError(
+                        f"{entry['name']} 自动重试 5 次后仍未完成，可继续断点下载。"
+                    ) from exc
+                if self.cancel.wait(2**attempt):
+                    raise InterruptedError("下载已暂停") from exc
 
     def download(self, source, target, token=""):
         path = Path(target or self.default).expanduser().resolve()
@@ -181,45 +311,17 @@ class ModelManager:
                         f"{name} 已存在且校验失败，请选择空目录或移走该文件。"
                     )
                 part = path / (name + ".part")
-                offset = part.stat().st_size if part.exists() else 0
-                if offset >= expected:
-                    if offset == expected and matches(part, entry, cancel=self.cancel):
-                        part.replace(dst)
-                        done += expected
-                        yield report(name, done)
-                        continue
-                    offset = 0
                 headers = {"Accept-Encoding": "identity"}
-                if offset:
-                    headers["Range"] = f"bytes={offset}-"
                 if token and source == "huggingface":
                     headers["Authorization"] = "Bearer " + token
                 url = (HF if source == "huggingface" else MS) + "/" + name
-                with requests.get(
-                    url, headers=headers, stream=True, timeout=(12, 35)
-                ) as resp:
-                    resp.raise_for_status()
-                    if resp.status_code == 206:
-                        if not resp.headers.get("Content-Range", "").startswith(
-                            f"bytes {offset}-"
-                        ):
-                            raise ValueError("断点位置不一致，请重试。")
-                    else:
-                        offset = 0
-                    yield report(name, done + offset)
-                    with part.open("ab" if offset else "wb") as dest:
-                        for block in resp.iter_content(1024**2):
-                            if self.cancel.is_set():
-                                raise InterruptedError("下载已暂停")
-                            dest.write(block)
-                            offset += len(block)
-                            received += len(block)
-                            now = time.monotonic()
-                            if now - last >= 0.2:
-                                yield report(name, done + offset)
-                                last = now
-                if not matches(part, entry, cancel=self.cancel):
-                    raise ValueError(f"{name} 下载不完整或校验失败，可切换下载源重试。")
+                yield report(name, done)
+                for offset, count in self.receive(url, headers, part, entry):
+                    received += count
+                    now = time.monotonic()
+                    if now - last >= 0.2:
+                        yield report(name, done + offset)
+                        last = now
                 part.replace(dst)
                 done += expected
             self.bind(path, deep=False)

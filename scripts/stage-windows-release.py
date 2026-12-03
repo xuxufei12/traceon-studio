@@ -3,12 +3,12 @@
 import argparse
 import hashlib
 import shutil
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def stage(build, output):
+def stage(build, output, relative_data="./data"):
     build, output = Path(build).resolve(), Path(output).resolve()
     portable, installers = output / "windows-x64", output / "installers"
     portable.mkdir(parents=True, exist_ok=True)
@@ -23,7 +23,7 @@ def stage(build, output):
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
     (portable / "traceon-portable.flag").write_text(
-        "Use the project data directory two levels above this executable.\n",
+        f"relative={relative_data}\n",
         encoding="utf-8",
     )
     artifacts = [exe]
@@ -47,5 +47,17 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("build", type=Path)
     cli.add_argument("--output", type=Path, default=ROOT / "release")
+    cli.add_argument(
+        "--relative-data",
+        default="./data",
+        help="Explicit portable data path relative to the executable",
+    )
     args = cli.parse_args()
-    stage(args.build, args.output)
+    if (
+        PureWindowsPath(args.relative_data).anchor
+        or ":" in args.relative_data
+        or not args.relative_data.strip()
+        or len(args.relative_data.splitlines()) != 1
+    ):
+        cli.error("--relative-data must be a single relative path")
+    stage(args.build, args.output, args.relative_data)

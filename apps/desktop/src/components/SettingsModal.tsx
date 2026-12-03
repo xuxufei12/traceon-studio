@@ -20,6 +20,7 @@ export function SettingsModal() {
       if (a.health) await api('/settings', { idle_minutes: v.idle })
       if (desktop && v.shortcut !== s.shortcut)
         await invoke('set_shortcut', { shortcut: v.shortcut })
+      if (desktop) await invoke('set_close_to_tray', { enabled: v.closeToTray })
       s.set(v)
       a.set({ dialog: null })
     } catch (e) {
@@ -113,6 +114,17 @@ export function SettingsModal() {
           onChange={(e) => change({ autoCopy: e.target.checked })}
         />
       </label>
+      {desktop && (
+        <label className="toggle-row">
+          关闭窗口时最小化到托盘
+          <input
+            type="checkbox"
+            role="switch"
+            checked={v.closeToTray}
+            onChange={(e) => change({ closeToTray: e.target.checked })}
+          />
+        </label>
+      )}
       {a.hardware?.warnings?.map((w) => (
         <p key={w} className="hint">
           {w}

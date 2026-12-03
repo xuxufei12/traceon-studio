@@ -4,24 +4,26 @@
 
 ## 在这台 Windows 电脑打开
 
-双击项目顶层的 **启动 TraceOn Studio** 快捷方式，或直接打开 [TraceOn Studio.exe](release/windows-x64/TraceOn%20Studio.exe)。这份便携工作台使用项目的 `data/`，其中已准备好独立 Python、CUDA 推理环境和模型。选一张示例图，点击 **开始本地转矢量**。将项目保留在配置时的位置，Python 虚拟环境和已绑定的模型路径使用绝对路径。
+双击项目顶层的 **启动 TraceOn Studio** 快捷方式。它显式使用项目的 `data/`，其中已准备好独立 Python、CUDA 推理环境和模型。选一张示例图，点击 **开始本地转矢量**。这套运行时与模型使用配置时的绝对路径。
 
-[Windows 安装包目录](release/installers/) 提供独立安装版。关闭主窗口会收起到托盘。点托盘中的 **退出** 或设置里的 **退出应用** 会同时结束本机推理服务。GPU 和 CPU 协同模式的速度、显存及实际生成的 SVG 收录在[验收记录](docs/验收记录.md)。
+对外分发时请复制完整的 `release/windows-x64/`。直接打开其中的 [TraceOn Studio.exe](release/windows-x64/TraceOn%20Studio.exe) 会使用可执行文件旁的 `data/`，首次启动进入配置向导。开发时可以在 `traceon-portable.flag` 中显式填写一行 `relative=../../data`，或者通过 `--data-dir` 传入绝对路径。
+
+关闭主窗口会默认退出程序并释放模型。需要后台截图时，在设置中打开 **关闭窗口时最小化到托盘**。再次打开程序会聚焦现有窗口，托盘菜单也可以完全退出。安装文件和本机实测结果分别见 [Windows 安装包目录](release/installers/) 和 [验收记录](docs/验收记录.md)。
 
 ## 在其他电脑安装
 
 1. 在 Windows 双击 NSIS 安装程序或 MSI。在 macOS 打开对应架构的 DMG，将应用拖入“应用程序”。发布构建目标为 Windows x64、Apple Silicon 和 Intel Mac。各平台的实际验收情况见项目验收记录。
 2. 启动图形向导查看硬件档位。初始化前可选空间充足的数据目录。点击 **一键初始化运行时**，应用会用内置 uv 安装 Python 和本机适用的 PyTorch。可选官方、清华或阿里云镜像。
-3. 从 ModelScope 或 Hugging Face 下载约 6.7 GB 的模型，或选择含有完整官方权重的本地目录。支持暂停和断点续传。导入的目录需要可写，以便保留并应用设备补丁。量化首次加载还需要约 6.7 GB 的兼容缓存。建议为 Windows CUDA 环境、权重、缓存和导出留出至少 25 GB 空间。
+3. 从 ModelScope 或 Hugging Face 下载约 6.7 GB 的模型，或导入含有官方权重的本地目录。下载中断后自动从断点重试，最多五次。Windows 检出的 CRLF 文本也可验证。模型目录需要可写，以便备份并应用设备补丁。量化直接读取原始分片。模型管理可查看并清理旧版本的量化缓存。
 4. 配置完成后可断网使用。完全隔离的电脑可以先在同平台、相同路径准备应用数据与运行时，再离线导入权重。**仅有模型文件时仍需先准备运行环境。**
 
 ## 本机推理档位
 
 | 硬件 | 默认策略 |
 | --- | --- |
-| NVIDIA ≥12 GB | CUDA BF16，旧卡按能力回退 FP16 |
-| NVIDIA 8–10 GB | CUDA NF4，视觉模块和输出头保留浮点精度 |
-| NVIDIA 低于 8 GB | 先尝试 CUDA 4-bit。显存不足时由 CPU 编码图像、GPU 解码，自动设备模式还可回退 CPU |
+| NVIDIA 上报 ≥11.5 GiB | CUDA 原生 BF16，较早的显卡使用 FP16 |
+| NVIDIA 上报 ≥9.5 且 <11.5 GiB | CUDA INT8，显存不足时依次尝试 CUDA INT4、CPU 视觉编码与 CUDA INT4 解码、纯 CPU |
+| NVIDIA 上报 <9.5 GiB | CUDA INT4（NF4），显存不足时使用 CPU 视觉编码与 CUDA INT4 解码，自动设备模式可继续回退纯 CPU |
 | Apple Silicon，约 16 GB 及以上 | MPS，macOS 14+ 优先 BF16，按支持情况回退 FP16 |
 | Apple Silicon，8 GB | MPS FP16，默认 12000 tokens，建议关闭其他大内存应用 |
 | 无 CUDA / Intel Mac | CPU 多线程，FP32 或节省内存的 BF16 |
@@ -36,7 +38,7 @@
 - 在矢量、拉帘、半透明叠底和 XML 源码间切换。滚轮缩放，空格拖动或鼠标中键平移。可逆切换灰边裁切和底板移除。
 - 点击画布或图层树选中图元。双击图层名称重命名，拖到行首尾调整顺序，拖到组行中部移入该组。支持 50 步撤销和重做。
 - 在文字面板校正文本、位置、字号、颜色和字体，在配色面板全局替换填充和描边。
-- 导出优化 SVG、1/2/4/8 倍 PNG、矢量 PDF，或复制 React、Vue 组件和 Data URI。动画可选逐层渐显或路径描边，导出动态 SVG、GIF、WebM、MP4。视频优先使用系统 WebView 编码器，缺少目标编码器时会通过私有运行时中的 FFmpeg 在本机转换。剪贴板提供 SVG 文本与 HTML 表示，粘贴效果取决于目标软件和版本。
+- 导出优化 SVG、1/2/4/8 倍 PNG、矢量 PDF，或复制 React、Vue 组件和 Data URI。动画可选逐层渐显或路径描边，导出动态 SVG、GIF、WebM、MP4。视频优先使用系统 WebView 编码器，缺少目标编码器时会通过私有运行时中的 FFmpeg 在本机转换。复制 SVG 写入纯文本，保留原始 XML。
 - 多选图片进入顺序批量队列。已完成和已停止的可用结果可一起导出到文件夹。重名文件自动编号。历史保存在本机，可重新打开或清空。
 
 ## 目录管理
@@ -49,7 +51,7 @@
 | `scripts` | 开发启动、资源打包、测试与本地示例图构建 |
 | `docs` | 原始规格和验收记录 |
 | `release` | 当前电脑的发行文件、安装包及校验清单 |
-| `data` | 这份便携版的解释器、运行时、模型、历史和缓存 |
+| `data` | 项目快捷方式使用的解释器、运行时、模型、历史和缓存 |
 | `.build`、`.venv`、`node_modules` | 独立开发工具、编译缓存、测试产物与依赖 |
 
 普通安装版默认在 Windows 的 `%LOCALAPPDATA%/TraceOnStudio` 或 macOS 的 `~/Library/Application Support/TraceOnStudio` 下保存 `runtime/`、`models/baidu--Unlimited-SVG/`、`cache/`、`history/` 和设置。模型管理支持选择其他磁盘，迁移会校验新副本后切换绑定并保留原目录。安装包仅随附 uv、桌面程序和 Sidecar 源码。
@@ -90,7 +92,7 @@ npm run desktop:build
 
 TraceOn Studio is an MIT-licensed native desktop workspace for turning bitmap images and screen selections into editable SVGs with Baidu Unlimited-SVG. Inference runs locally. Setup installs a private Python environment with the bundled uv executable. Choose ModelScope, Hugging Face or an existing verified model directory. After setup, importing, inference, editing and exporting work offline.
 
-**Quick start.** Open the Windows installer or the DMG built for your Mac. Follow the hardware, runtime and weights steps. On this prepared computer, open the portable executable in `release/windows-x64/`. Import an image or choose one of the three included bitmap samples. Click the generation button. For screen selections use Alt+Shift+V on Windows or Cmd+Shift+V on macOS. Closing the window keeps the tray application running. Quit from the tray or Settings to end the service.
+**Quick start.** Open the Windows installer or the DMG built for your Mac. Follow the hardware, runtime and weights steps. On this prepared computer, use the shortcut at the project root to open the configured model. The distributed portable executable uses its adjacent `data/` folder. Import an image or choose a bitmap sample, then click the generation button. For screen selections use Alt+Shift+V on Windows or Cmd+Shift+V on macOS. Closing the window exits by default. Enable close-to-tray in Settings to keep the service available in the background.
 
 **Hardware.** NVIDIA systems start on CUDA. Low-memory GPUs use decoder-only NF4, with a hybrid CPU vision / GPU decoder mode for memory pressure. Apple Silicon uses MPS. CPU inference uses physical cores. The desktop exposes device, precision, token limit and idle unloading controls. The pinned Intel Mac fallback uses the last applicable CPython 3.12 x86-64 PyTorch wheel.
 

@@ -336,6 +336,43 @@ try {
       [...document.querySelectorAll('.queue-row small')].every((n) => n.textContent === '已完成'),
   )
   console.log('PASS batch, animated SVG and GIF')
+  for (const dpi of [1.25, 1.5, 2]) {
+    const viewport = { width: 800, height: 600 }
+    const overlay = await browser.newPage({ viewport, deviceScaleFactor: dpi })
+    await overlay.addInitScript(
+      ({ width, height }) => {
+        window.__TAURI_INTERNALS__ = {
+          invoke: async (command, args) => {
+            if (command === 'snip_frame') {
+              const pixels = document.createElement('canvas')
+              pixels.width = width
+              pixels.height = height
+              return { src: pixels.toDataURL(), width, height }
+            }
+            if (command === 'finish_snip') window.croppedPixels = args
+          },
+        }
+      },
+      { width: viewport.width * dpi, height: viewport.height * dpi },
+    )
+    await overlay.goto('http://127.0.0.1:1420/?snip=1')
+    await overlay.locator('.snip img').waitFor()
+    await overlay.mouse.move(139, 87)
+    await overlay.mouse.down()
+    await overlay.mouse.move(31, 22)
+    await overlay.mouse.up()
+    await overlay.waitForFunction(() => !!window.croppedPixels)
+    const x = Math.round(31 * dpi),
+      y = Math.round(22 * dpi)
+    assert.deepEqual(await overlay.evaluate(() => window.croppedPixels), {
+      x,
+      y,
+      width: Math.round(139 * dpi) - x,
+      height: Math.round(87 * dpi) - y,
+    })
+    await overlay.close()
+  }
+  console.log('PASS physical crop coordinates at 125%, 150%, and 200% simulated display scaling')
   assert.deepEqual(errors, [])
   console.log('Artifacts:', work)
 } finally {

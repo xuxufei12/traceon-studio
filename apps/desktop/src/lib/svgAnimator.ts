@@ -177,7 +177,12 @@ export async function exportAnimation(
   format: 'gif' | 'webm' | 'mp4',
   progress: (n: number) => void,
   signal: AbortSignal,
-  transcode?: (blob: Blob, target: 'webm' | 'mp4', signal: AbortSignal) => Promise<Blob>,
+  transcode?: (
+    blob: Blob,
+    target: 'webm' | 'mp4',
+    signal: AbortSignal,
+    maxDuration: number,
+  ) => Promise<Blob>,
 ) {
   const a = createAnimation(svg, opt)
   const limit = format === 'gif' ? 640 : 1920,
@@ -199,7 +204,10 @@ export async function exportAnimation(
       (transcode && videoMime(format === 'mp4' ? 'webm' : 'mp4'))
     if (!mime)
       throw new Error('当前系统 WebView 未提供这种视频编码器，请选择另一种视频格式或 GIF。')
-    stream = canvas.captureStream(fps)
+    const manual =
+      typeof CanvasCaptureMediaStreamTrack !== 'undefined' &&
+      typeof CanvasCaptureMediaStreamTrack.prototype.requestFrame === 'function'
+    stream = canvas.captureStream(manual ? 0 : fps)
     recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 7_000_000 })
     const parts: BlobPart[] = []
     finished = new Promise((resolve, reject) => {
@@ -211,12 +219,36 @@ export async function exportAnimation(
     })
   }
   try {
-    let start = 0
+    const interval = 1000 / fps
+    let nextDue = 0
     for (let i = 0; i < frames; i++) {
       signal.throwIfAborted()
+      // If preparing the next SVG is slow, hold the recorder's clock. Never
+      // submit several late frames back-to-back to catch up with wall time.
+      let pausedAt: number | undefined
+      const pause = () => {
+        if (recorder?.state === 'recording') {
+          recorder.pause()
+          pausedAt = performance.now()
+        }
+      }
+      const timer =
+        i && recorder ? setTimeout(pause, Math.max(0, nextDue - performance.now())) : undefined
       const img = new Image()
-      img.src = svgUri(a.frame(i === frames - 1 ? a.total : i / fps))
-      await img.decode()
+      try {
+        img.src = svgUri(a.frame(i === frames - 1 ? a.total : i / fps))
+        await img.decode()
+      } finally {
+        clearTimeout(timer)
+      }
+      signal.throwIfAborted()
+      if (recorder) {
+        if (i === 0) recorder.start()
+        else if (pausedAt !== undefined) {
+          recorder.resume()
+          nextDue += performance.now() - pausedAt
+        } else await sleep(Math.max(0, nextDue - performance.now()))
+      }
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
       if (encoder) {
@@ -233,11 +265,13 @@ export async function exportAnimation(
         })
         if (i % 3 === 0) await sleep(0)
       } else {
-        if (i === 0) {
-          recorder!.start()
-          start = performance.now()
-        }
-        await sleep(Math.max(0, start + ((i + 1) * 1000) / fps - performance.now()))
+        const track = stream!.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack
+        track.requestFrame?.()
+        const submitted = performance.now()
+        // Keep the target cadence across ordinary Windows timer jitter. After a
+        // long stall, allow at least half a frame before the next submission.
+        nextDue =
+          i === 0 ? submitted + interval : Math.max(nextDue + interval, submitted + interval / 2)
       }
       progress((i + 1) / frames)
     }
@@ -245,13 +279,15 @@ export async function exportAnimation(
       encoder.finish()
       return new Blob([new Uint8Array(encoder.bytes()).buffer], { type: 'image/gif' })
     }
+    await sleep(Math.max(0, nextDue - performance.now()))
+    signal.throwIfAborted()
     recorder!.stop()
     const result = await finished!
     if (transcode && format !== 'gif' && !result.type.startsWith('video/' + format))
-      return transcode(result, format, signal)
+      return transcode(result, format, signal, Math.min(30, Math.ceil(opt.duration + 1.5 + 4)))
     return result
   } finally {
-    if (recorder?.state === 'recording') recorder.stop()
+    if (recorder && recorder.state !== 'inactive') recorder.stop()
     stream?.getTracks().forEach((t) => t.stop())
   }
 }

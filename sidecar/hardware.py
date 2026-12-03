@@ -7,6 +7,12 @@ from functools import lru_cache
 import psutil
 
 
+def cuda_precision(vram_gb, bf16):
+    if vram_gb >= 11.5:
+        return "bf16" if bf16 else "fp16"
+    return "int8" if vram_gb >= 9.5 else "int4"
+
+
 @lru_cache(maxsize=1)
 def detect_hardware():
     import os
@@ -36,7 +42,7 @@ def detect_hardware():
         gpu, memory, compute = next(
             csv.reader(result.stdout.splitlines(), skipinitialspace=True)
         )
-        vram, capability = round(float(memory) / 1024, 1), float(compute)
+        vram, capability = float(memory) / 1024, float(compute)
     except (OSError, subprocess.SubprocessError, ValueError, StopIteration):
         pass
     try:
@@ -44,13 +50,17 @@ def detect_hardware():
 
         cuda = torch.cuda.is_available()
         mps = torch.backends.mps.is_available()
-        bf16 = cuda and torch.cuda.is_bf16_supported()
+        bf16 = cuda and torch.cuda.is_bf16_supported(including_emulation=False)
     except (ImportError, OSError):
         cuda, mps, bf16 = False, False, False
     warnings = []
     if cuda:
         device = "cuda"
-        precision = ("bf16" if bf16 else "fp16") if vram >= 12 else "int4"
+        if not vram:
+            properties = torch.cuda.get_device_properties(0)
+            gpu, vram = properties.name, properties.total_memory / 2**30
+            capability = properties.major + properties.minor / 10
+        precision = cuda_precision(vram, bf16)
         if vram < 8:
             warnings.append(
                 "优先尝试 CUDA 4-bit。显存不足时由 CPU 编码图像、GPU 解码 SVG。"
@@ -112,11 +122,7 @@ def select_mode(device, precision):
         if device == h["recommended_device"]:
             precision = h["recommended_precision"]
         elif device == "cuda":
-            precision = (
-                "int4"
-                if h["vram_gb"] < 12
-                else ("bf16" if h["compute_capability"] >= 8 else "fp16")
-            )
+            precision = cuda_precision(h["vram_gb"], h["compute_capability"] >= 8)
         else:
             precision = "fp16" if device == "mps" else "fp32"
     if device != "cuda" and precision in ("int4", "int8"):

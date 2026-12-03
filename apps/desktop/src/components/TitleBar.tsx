@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import {
   Camera,
   CodeXml,
@@ -31,10 +32,31 @@ const modes = [
   { value: 'source', label: '源码', icon: CodeXml },
 ] as const
 const mac = /Mac/.test(navigator.platform)
+const windows = desktop && /Win/.test(navigator.platform)
 
 function WindowControls() {
   const [maximized, setMaximized] = useState(false)
   const win = getCurrentWindow()
+  const maximize = useRef<HTMLButtonElement>(null)
+  const dialog = useApp((s) => s.dialog)
+  useEffect(() => {
+    if (!windows || !maximize.current) return
+    const publish = () => {
+      const r = maximize.current!.getBoundingClientRect()
+      const bounds = dialog
+        ? null
+        : [r.left, r.top, r.right, r.bottom].map((n) => Math.round(n * devicePixelRatio))
+      void invoke('set_maximize_hitbox', { bounds }).catch(report)
+    }
+    const observer = new ResizeObserver(publish)
+    observer.observe(document.documentElement)
+    window.addEventListener('resize', publish)
+    publish()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', publish)
+    }
+  }, [dialog])
   useEffect(() => {
     const current = getCurrentWindow()
     let live = true
@@ -42,7 +64,10 @@ function WindowControls() {
       void current
         .isMaximized()
         .then((value) => {
-          if (live) setMaximized(value)
+          if (live) {
+            setMaximized(value)
+            document.documentElement.dataset.maximized = String(value)
+          }
         })
         .catch(report)
     sync()
@@ -58,6 +83,7 @@ function WindowControls() {
         <Minus />
       </button>
       <button
+        ref={maximize}
         aria-label={maximized ? '还原窗口' : '最大化'}
         title={maximized ? '还原窗口' : '最大化'}
         onClick={() => win.toggleMaximize().catch(report)}
@@ -110,10 +136,44 @@ export function TitleBar({
       : ''
   const tooltip = [status, device, '管理本地环境与模型'].filter(Boolean).join(' · ')
   const themeLabel = theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'
+  const drag = useRef<{ x: number; y: number } | null>(null)
+  const blank = (target: EventTarget) =>
+    target instanceof Element && !target.closest('button, [role="group"], input, select, summary')
   return (
-    <header className={'titlebar' + (desktop && mac ? ' mac-titlebar' : '')} data-tauri-drag-region>
-      <div className="title-leading" data-tauri-drag-region>
-        <div className="brand" title={name || 'TraceOn Studio'} data-tauri-drag-region>
+    <header
+      className={'titlebar' + (desktop && mac ? ' mac-titlebar' : '')}
+      data-tauri-drag-region={windows ? undefined : true}
+      onDoubleClick={(e) => {
+        if (windows && e.button === 0 && blank(e.target))
+          void getCurrentWindow().toggleMaximize().catch(report)
+      }}
+      onPointerDown={(e) => {
+        if (windows && e.button === 0 && blank(e.target)) {
+          drag.current = { x: e.screenX, y: e.screenY }
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }
+      }}
+      onPointerMove={(e) => {
+        if (!drag.current || !(e.buttons & 1)) return
+        if (Math.hypot(e.screenX - drag.current.x, e.screenY - drag.current.y) >= 4) {
+          drag.current = null
+          e.currentTarget.releasePointerCapture(e.pointerId)
+          void getCurrentWindow().startDragging().catch(report)
+        }
+      }}
+      onLostPointerCapture={() => {
+        drag.current = null
+      }}
+      onPointerUp={() => {
+        drag.current = null
+      }}
+    >
+      <div className="title-leading" data-tauri-drag-region={windows ? undefined : true}>
+        <div
+          className="brand"
+          title={name || 'TraceOn Studio'}
+          data-tauri-drag-region={windows ? undefined : true}
+        >
           <svg viewBox="0 0 100 100" aria-hidden="true" className="app-mark">
             <path
               fill="currentColor"
@@ -140,7 +200,7 @@ export function TitleBar({
         value={mode}
         onChange={view}
       />
-      <div className="header-actions" data-tauri-drag-region>
+      <div className="header-actions" data-tauri-drag-region={windows ? undefined : true}>
         <button
           className="icon"
           aria-label="截图"

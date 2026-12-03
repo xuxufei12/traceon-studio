@@ -4,6 +4,8 @@ mod export;
 mod history;
 mod runtime;
 mod sidecar;
+#[cfg(windows)]
+mod windows_frame;
 
 use runtime::{data_root, err, Result};
 use std::sync::Mutex;
@@ -13,6 +15,36 @@ use tauri::{
     Manager,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
+
+#[derive(Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct CloseOptions {
+    close_to_tray: bool,
+    notified: bool,
+}
+struct CloseSettings(Mutex<CloseOptions>);
+fn save_close(options: &CloseOptions) -> Result<()> {
+    let dir = data_root()?;
+    let tmp = dir.join("window-preferences.tmp");
+    std::fs::write(&tmp, serde_json::to_vec(options).map_err(err)?).map_err(err)?;
+    std::fs::rename(tmp, dir.join("window-preferences.json")).map_err(err)
+}
+#[tauri::command]
+fn get_close_to_tray(state: tauri::State<'_, CloseSettings>) -> Result<bool> {
+    Ok(state.0.lock().map_err(err)?.close_to_tray)
+}
+#[tauri::command]
+fn set_close_to_tray(state: tauri::State<'_, CloseSettings>, enabled: bool) -> Result<()> {
+    let mut options = state.0.lock().map_err(err)?;
+    let updated = CloseOptions {
+        close_to_tray: enabled,
+        ..*options
+    };
+    save_close(&updated)?;
+    *options = updated;
+    Ok(())
+}
 
 #[derive(Default)]
 struct Keys(Mutex<String>);
@@ -36,8 +68,27 @@ fn set_shortcut(app: tauri::AppHandle, shortcut: String) -> Result<()> {
 fn quit_app(app: tauri::AppHandle) {
     app.exit(0);
 }
+#[cfg(windows)]
+#[tauri::command]
+fn set_maximize_hitbox(bounds: Option<[i32; 4]>) {
+    if let Ok(mut current) = windows_frame::MAXIMIZE.lock() {
+        *current = bounds;
+    }
+}
 
 pub fn run() {
+    // The project shortcut explicitly selects its prepared runtime. A plain
+    // distributed executable uses its portable marker or the installed location.
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() == Some(std::ffi::OsStr::new("--data-dir")) {
+        if let Some(path) = args
+            .next()
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_absolute())
+        {
+            std::env::set_var("TRACEON_DATA_DIR", path);
+        }
+    }
     #[cfg(windows)]
     if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
         if let Ok(root) = data_root() {
@@ -45,6 +96,7 @@ pub fn run() {
         }
     }
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| capture::show_main(app)))
         .manage(sidecar::Service::default())
         .manage(runtime::Installer::default())
         .manage(capture::Capture::default())
@@ -64,9 +116,15 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
+            let close = data_root().ok()
+                .and_then(|root| std::fs::read(root.join("window-preferences.json")).ok())
+                .and_then(|v| serde_json::from_slice(&v).ok()).unwrap_or_default();
+            app.manage(CloseSettings(Mutex::new(close)));
             #[cfg(not(target_os = "macos"))]
             if let Some(window) = app.get_webview_window("main") {
                 window.set_decorations(false)?;
+                #[cfg(windows)]
+                windows_frame::configure(&window)?;
             }
             let handle = app.handle();
             let shortcut = data_root()
@@ -104,15 +162,35 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == "snip-overlay" && matches!(event, tauri::WindowEvent::Destroyed) {
+                capture::overlay_closed(window.app_handle());
+            }
             if window.label() == "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
-                    let _ = window.hide();
+                    let state = window.state::<CloseSettings>();
+                    if let Ok(mut options) = state.0.lock() {
+                        if options.close_to_tray && window.hide().is_ok() {
+                            if !options.notified && window.app_handle().notification().builder()
+                                .title("TraceOn Studio 已收起到托盘")
+                                .body("再次打开快捷方式即可返回工作台。要完全退出，请在托盘菜单中选择退出。")
+                                .show().is_ok() {
+                                options.notified = true;
+                                let _ = save_close(&options);
+                            }
+                            return;
+                        }
+                    }
+                    window.app_handle().exit(0);
                 }
             }
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            set_maximize_hitbox,
             quit_app,
+            get_close_to_tray,
+            set_close_to_tray,
             runtime::probe_runtime,
             runtime::install_runtime,
             runtime::set_data_directory,

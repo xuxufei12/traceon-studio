@@ -44,9 +44,15 @@ async function request(path: string, init: RequestInit = {}) {
   }
   return response
 }
-export async function transcodeVideo(blob: Blob, target: 'webm' | 'mp4', signal: AbortSignal) {
+export async function transcodeVideo(
+  blob: Blob,
+  target: 'webm' | 'mp4',
+  signal: AbortSignal,
+  maxDuration: number,
+) {
   const form = new FormData()
   form.append('video', blob, 'frames')
+  form.append('max_duration', String(maxDuration))
   const response = await request('/exports/video/' + target, { method: 'POST', body: form, signal })
   return response.blob()
 }
@@ -176,7 +182,17 @@ export function bitmapBlob(url: string) {
   const bytes = Uint8Array.from(atob(url.slice(split + 1)), (c) => c.charCodeAt(0))
   return new Blob([bytes], { type })
 }
-export async function thumbnail(src: string) {
+let lastThumbnail: { source: string; result: Promise<string> } | undefined
+export function thumbnail(src: string) {
+  if (lastThumbnail?.source === src) return lastThumbnail.result
+  const result = renderThumbnail(src).catch((error) => {
+    if (lastThumbnail?.result === result) lastThumbnail = undefined
+    throw error
+  })
+  lastThumbnail = { source: src, result }
+  return result
+}
+async function renderThumbnail(src: string) {
   if (!src) return ''
   const im = new Image()
   im.src = src

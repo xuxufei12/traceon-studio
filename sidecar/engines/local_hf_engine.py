@@ -1,26 +1,37 @@
 import os
 import queue
 import threading
+from html.parser import HTMLParser
 
 from hardware import clear_cache, detect_hardware
 from .base import BaseSVGEngine
 from .unlimited_svg_patch import patch_model
 
 
-def weight_options(path):
-    from safetensors import safe_open
-    from safetensors.torch import load_file
+class SVGCompletion(HTMLParser):
+    """Track complete SVG tags across token boundaries, including nested viewports."""
 
-    shards = list(path.glob("model*.safetensors"))
-    if len(shards) == 1:
-        with safe_open(str(shards[0]), framework="pt", device="cpu") as shard:
-            metadata = shard.metadata()
-        if metadata is None:
-            return {
-                "low_cpu_mem_usage": False,
-                "state_dict": load_file(str(shards[0]), device="cpu"),
-            }
-    return {"low_cpu_mem_usage": True}
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.depth = 0
+        self.done = False
+        self.parts = []
+
+    def consume(self, text):
+        self.parts.append(text)
+        if ">" in text:
+            self.feed("".join(self.parts))
+            self.parts.clear()
+        return self.done
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "svg" and not self.done:
+            self.depth += 1
+
+    def handle_endtag(self, tag):
+        if tag == "svg" and self.depth:
+            self.depth -= 1
+            self.done = self.depth == 0
 
 
 def prompt_tokens(tokenizer):
@@ -54,7 +65,7 @@ class LocalHFEngine(BaseSVGEngine):
         quant = precision in ("int4", "int8")
         compute = (
             "bf16"
-            if quant and torch.cuda.is_bf16_supported()
+            if quant and torch.cuda.is_bf16_supported(including_emulation=False)
             else ("fp16" if quant else precision)
         )
         self.dtype = {
@@ -62,10 +73,9 @@ class LocalHFEngine(BaseSVGEngine):
             "fp16": torch.float16,
             "fp32": torch.float32,
         }[compute]
-        from .offload import quantized_source, placement, keep_vision_on_cpu
+        from .offload import pytorch_shard_metadata, placement, keep_vision_on_cpu
 
-        source = quantized_source(path) if quant else path
-        options = weight_options(source)
+        options = {"low_cpu_mem_usage": True}
         if quant:
             import json
 
@@ -73,7 +83,6 @@ class LocalHFEngine(BaseSVGEngine):
                 "num_hidden_layers"
             ]
             options.update(
-                low_cpu_mem_usage=True,
                 device_map=placement(hybrid, n_layers),
                 quantization_config=BitsAndBytesConfig(
                     load_in_4bit=precision == "int4",
@@ -91,18 +100,19 @@ class LocalHFEngine(BaseSVGEngine):
             )
         common = dict(local_files_only=True, trust_remote_code=True)
         self.tokenizer = AutoTokenizer.from_pretrained(str(path), **common)
-        self.model = AutoModel.from_pretrained(
-            str(source),
-            torch_dtype=self.dtype,
-            use_safetensors=True,
-            attn_implementation="eager",
-            **options,
-            **common,
-        ).eval()
+        with pytorch_shard_metadata(path):
+            self.model = AutoModel.from_pretrained(
+                str(path),
+                torch_dtype=self.dtype,
+                use_safetensors=True,
+                attn_implementation="eager",
+                **options,
+                **common,
+            ).eval()
         if not quant:
             self.model.to(device)
         if hybrid:
-            keep_vision_on_cpu(self.model, self.dtype)
+            self.vision_dtype = keep_vision_on_cpu(self.model, self.dtype)
         embed = self.model.model.vision_model.embeddings
         embed.position_ids = torch.arange(
             embed.num_positions, device=embed.position_embedding.weight.device
@@ -124,6 +134,7 @@ class LocalHFEngine(BaseSVGEngine):
 
         stop = self.stop
         svg_done = threading.Event()
+        completion = SVGCompletion()
 
         class CancelStoppingCriteria(StoppingCriteria):
             def __call__(self, input_ids, scores, **kwargs):
@@ -134,7 +145,6 @@ class LocalHFEngine(BaseSVGEngine):
         class TokenStreamer(TextIteratorStreamer):
             count = 0
             pending = None
-            tail = ""
 
             def put(self, value):
                 if self.next_tokens_are_prompt:
@@ -150,8 +160,7 @@ class LocalHFEngine(BaseSVGEngine):
                     clean_up_tokenization_spaces=False,
                 )
                 if not value_text.endswith("\ufffd"):
-                    self.tail = (self.tail + value_text)[-64:]
-                    if "</svg>" in self.tail:
+                    if completion.consume(value_text):
                         svg_done.set()
                     self.text_queue.put((value_text, self.count))
                     self.pending.clear()
@@ -173,7 +182,10 @@ class LocalHFEngine(BaseSVGEngine):
         visual = (
             normalize(to_tensor(image), [0.5] * 3, [0.5] * 3)
             .unsqueeze(0)
-            .to(device, self.dtype)
+            .to(
+                "cpu" if self.hybrid else device,
+                self.vision_dtype if self.hybrid else self.dtype,
+            )
         )
         inputs = torch.tensor([ids], device=device, dtype=torch.long)
         streamer = TokenStreamer(

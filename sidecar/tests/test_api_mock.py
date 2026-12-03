@@ -3,9 +3,10 @@ import json
 import os
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
-from contextlib import contextmanager
+
 import pytest
 import requests
 from PIL import Image
@@ -103,3 +104,110 @@ def test_production_never_enables_mock(tmp_path):
             dict(messages(job(s, base, str(uuid4()))))["error"]["code"]
             == "MODEL_NOT_FOUND"
         )
+
+
+def test_video_transcode_preserves_long_odd_size_animation(tmp_path):
+    import imageio_ffmpeg
+
+    src = tmp_path / "odd.webm"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(),
+            "-v",
+            "error",
+            "-nostdin",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=65x49:rate=10",
+            "-t",
+            "17",
+            "-c:v",
+            "libvpx-vp9",
+            "-pix_fmt",
+            "yuv444p",
+            str(src),
+        ],
+        check=True,
+        timeout=30,
+    )
+    files = {"video": ("odd.webm", src.read_bytes(), "video/webm")}
+    with service(tmp_path) as (base, session):
+        for limit, expected in [(20, 17), (5, 5)]:
+            response = session.post(
+                base + "/exports/video/mp4",
+                files=files,
+                data={"max_duration": limit},
+                timeout=30,
+            )
+            response.raise_for_status()
+            out = tmp_path / f"{limit}.mp4"
+            out.write_bytes(response.content)
+            frames = imageio_ffmpeg.read_frames(str(out))
+            try:
+                meta = next(frames)
+                assert (
+                    meta["size"] == (66, 50) and abs(meta["duration"] - expected) < 0.15
+                )
+                assert sum(1 for _ in frames) == expected * 30
+            finally:
+                frames.close()
+        assert (
+            session.post(
+                base + "/exports/video/mp4", files=files, data={"max_duration": 31}
+            ).status_code
+            == 422
+        )
+
+
+def test_medium_vram_generation_retries_to_cpu(tmp_path, monkeypatch):
+    import asyncio
+
+    import httpx
+    import server
+
+    attempts = []
+
+    def load(self, path, device, precision, hybrid):
+        attempts.append((device, precision, hybrid))
+        if device == "cuda":
+            raise MemoryError("simulated CUDA out of memory")
+        self.loaded = True
+
+    monkeypatch.setattr(server, "select_mode", lambda *_: ("cuda", "int8"))
+    monkeypatch.setattr(server.ModelManager, "inspect", lambda *_: [])
+    monkeypatch.setattr(server.LocalHFEngine, "load", load)
+    monkeypatch.setattr(
+        server.LocalHFEngine,
+        "stream_generate",
+        lambda *_: iter([("<svg><g/></svg>", 4)]),
+    )
+
+    async def generate():
+        app = server.create_app(tmp_path, "test")
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
+            ) as client,
+        ):
+            return await client.post(
+                "/generate",
+                headers={"Authorization": "Bearer test"},
+                files={"image": ("x.png", png(), "image/png")},
+                data={
+                    "config": json.dumps(
+                        {"task_id": str(uuid4()), "max_new_tokens": 4096}
+                    )
+                },
+            )
+
+    response = asyncio.run(generate())
+    response.raise_for_status()
+    assert "event: complete" in response.text and "event: error" not in response.text
+    assert attempts == [
+        ("cuda", "int8", False),
+        ("cuda", "int4", False),
+        ("cuda", "int4", True),
+        ("cpu", "bf16", False),
+    ]

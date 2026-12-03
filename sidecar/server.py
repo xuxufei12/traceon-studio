@@ -109,6 +109,10 @@ def create_app(root, secret, mock=False, *, idle_clock=time.monotonic, idle_poll
     guard = threading.Lock()
     last_used = idle_clock()
 
+    def unload_model():
+        engine.unload()
+        manager.clear_quant_cache()
+
     async def idle():
         while True:
             await asyncio.sleep(idle_poll)
@@ -120,7 +124,7 @@ def create_app(root, secret, mock=False, *, idle_clock=time.monotonic, idle_poll
                 and guard.acquire(False)
             ):
                 try:
-                    await asyncio.to_thread(engine.unload)
+                    await asyncio.to_thread(unload_model)
                 finally:
                     guard.release()
 
@@ -197,7 +201,7 @@ def create_app(root, secret, mock=False, *, idle_clock=time.monotonic, idle_poll
         reserve()
         try:
             result = manager.bind(body.local_dir)
-            engine.unload()
+            unload_model()
             return result
         except (ValueError, OSError) as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -208,7 +212,7 @@ def create_app(root, secret, mock=False, *, idle_clock=time.monotonic, idle_poll
     def migrate(body: Directory):
         reserve()
         try:
-            engine.unload()
+            unload_model()
             return manager.migrate(body.local_dir)
         except (ValueError, OSError) as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -219,8 +223,20 @@ def create_app(root, secret, mock=False, *, idle_clock=time.monotonic, idle_poll
     def unload():
         reserve()
         try:
-            engine.unload()
+            unload_model()
             return {"unloaded": True}
+        finally:
+            guard.release()
+
+    @app.post("/models/clear-cache")
+    def clear_cache():
+        reserve()
+        try:
+            return {"freed_bytes": manager.clear_quant_cache(strict=True)}
+        except OSError as exc:
+            raise HTTPException(
+                409, "缓存仍被占用，请释放模型或退出旧版程序后重试。"
+            ) from exc
         finally:
             guard.release()
 
@@ -414,7 +430,7 @@ def create_app(root, secret, mock=False, *, idle_clock=time.monotonic, idle_poll
                         ):
                             raise
                     # Release Python exception frames before freeing allocator caches.
-                    engine.unload()
+                    unload_model()
                 raw = "".join(chunks)
                 if requested.is_set():
                     try:
@@ -455,7 +471,7 @@ def create_app(root, secret, mock=False, *, idle_clock=time.monotonic, idle_poll
             except Exception as exc:
                 issue = failure(exc)
                 if issue["code"] == "OOM" or not engine.loaded:
-                    engine.unload()
+                    unload_model()
                 emit("error", issue)
             finally:
                 active.pop(task_id, None)
@@ -470,11 +486,14 @@ def create_app(root, secret, mock=False, *, idle_clock=time.monotonic, idle_poll
 
     @app.post("/exports/video/{target}")
     async def export_video(
-        target: Literal["mp4", "webm"], request: Request, video: UploadFile = File(...)
+        target: Literal["mp4", "webm"],
+        request: Request,
+        video: UploadFile = File(...),
+        max_duration: float = Form(30.0, gt=0, le=30),
     ):
         from video_export import transcode_video
 
-        return await transcode_video(request, video, target, root)
+        return await transcode_video(request, video, target, root, max_duration)
 
     @app.post("/generate/{task_id}/cancel")
     def cancel_task(task_id: str):

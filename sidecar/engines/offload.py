@@ -1,61 +1,59 @@
 """CUDA-first placement with an optional CPU vision stage."""
 
-import hashlib
-import json
-import os
-import shutil
-import struct
+from contextlib import contextmanager, ExitStack
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from unittest.mock import patch
 
 
-def quantized_source(source):
-    from safetensors import safe_open
+@contextmanager
+def pytorch_shard_metadata(source):
+    """Transformers 4.46 expects a format on original Unlimited-SVG shards."""
+    import safetensors
+    from transformers import modeling_utils
 
-    shards = list(source.glob("model*.safetensors"))
-    if len(shards) != 1:
-        return source
-    shard = shards[0]
-    with safe_open(str(shard), framework="pt", device="cpu") as f:
-        if f.metadata() is not None:
-            return source
-    # Transformers 4.46 discards state_dict when the quantizer sets low_cpu_mem_usage.
-    # Add the PT metadata to a cached copy, preserving the official shard byte-for-byte.
-    stat = shard.stat()
-    key = hashlib.sha256(
-        f"{shard.resolve()}:{stat.st_size}:{stat.st_mtime_ns}".encode()
-    ).hexdigest()[:16]
-    directory = (
-        Path(os.environ.get("TRACEON_DATA_DIR", source.parent.parent))
-        / "cache"
-        / ("quant-" + key)
-    )
-    directory.mkdir(parents=True, exist_ok=True)
-    for f in source.iterdir():
-        if f.suffix in (".json", ".py") and not f.name.endswith(".index.json"):
-            shutil.copy2(f, directory / f.name)
-    dest = directory / "model.safetensors"
-    with shard.open("rb") as src:
-        (length,) = struct.unpack("<Q", src.read(8))
-        header = json.loads(src.read(length))
-        header["__metadata__"] = {"format": "pt"}
-        encoded = json.dumps(header, separators=(",", ":")).encode()
-        encoded += b" " * (-len(encoded) % 8)
-        expected = stat.st_size - length + len(encoded)
-        if dest.is_file() and dest.stat().st_size == expected:
-            return directory
-        with NamedTemporaryFile(dir=directory, suffix=".part", delete=False) as out:
-            temp = Path(out.name)
-            try:
-                out.write(struct.pack("<Q", len(encoded)))
-                out.write(encoded)
-                shutil.copyfileobj(src, out, 8 * 1024**2)
-            except BaseException:
-                out.close()
-                temp.unlink(missing_ok=True)
-                raise
-    temp.replace(dest)
-    return directory
+    shards = {p.resolve() for p in source.glob("model*.safetensors")}
+    original = safetensors.safe_open
+
+    class PTReader:
+        def __init__(self, reader):
+            self.reader = reader
+
+        def __enter__(self):
+            self.reader.__enter__()
+            return self
+
+        def __exit__(self, *exc):
+            return self.reader.__exit__(*exc)
+
+        def metadata(self):
+            value = self.reader.metadata()
+            return {"format": "pt"} if value is None else value
+
+        def __getattr__(self, key):
+            return getattr(self.reader, key)
+
+    def open_shard(filename, *args, **kwargs):
+        reader = original(filename, *args, **kwargs)
+        return PTReader(reader) if Path(filename).resolve() in shards else reader
+
+    # modeling_utils captured its alias at import time. File tensors still use
+    # the normal Rust reader and its original mmap for both loading paths.
+    with ExitStack() as stack:
+        for module in (safetensors, modeling_utils):
+            stack.enter_context(patch.object(module, "safe_open", open_shard))
+        yield
+
+
+def cpu_vision_dtype():
+    import torch
+
+    # Probe an actual CPU kernel. CUDA BF16 support concerns only the decoder.
+    try:
+        x = torch.ones((1, 1), device="cpu", dtype=torch.bfloat16)
+        torch.mm(x, x)
+        return torch.bfloat16
+    except (RuntimeError, NotImplementedError):
+        return torch.float32
 
 
 VISION = ("sam_model", "vision_model", "projector")
@@ -77,13 +75,16 @@ def placement(hybrid, layers):
     return device_map
 
 
-def keep_vision_on_cpu(model, dtype):
+def keep_vision_on_cpu(model, decoder_dtype):
     import torch
     from accelerate.hooks import remove_hook_from_module
 
     # Accelerate's normal offload moves CPU weights to the GPU for each call.
     # Here the visual forward pass actually executes on CPU. Only the projector's
     # result crosses back before token embeddings and autoregressive decoding.
+    dtype = cpu_vision_dtype()
+    decoder_device = model.model.embed_tokens.weight.device
+
     def inputs_cpu(_, args):
         return tuple(
             t.to("cpu", dtype=dtype)
@@ -98,8 +99,9 @@ def keep_vision_on_cpu(model, dtype):
         module.to(device="cpu", dtype=dtype)
         module.register_forward_pre_hook(inputs_cpu)
     model.model.projector.register_forward_hook(
-        lambda _, args, out: out.to("cuda:0", dtype=dtype)
+        lambda _, args, out: out.to(decoder_device, dtype=decoder_dtype)
     )
+    return dtype
 
 
 def plans(device, precision, offload, auto_device, cpu_precision="bf16"):
@@ -116,7 +118,9 @@ def plans(device, precision, offload, auto_device, cpu_precision="bf16"):
         return [("cuda", "int4", True)]
     result = [(device, precision, False)]
     if offload == "auto":
-        if precision not in ("int4", "int8"):
+        if precision not in ("int8", "int4"):
+            result.append(("cuda", "int8", False))
+        if precision != "int4":
             result.append(("cuda", "int4", False))
         result.append(("cuda", "int4", True))
         if auto_device:
@@ -138,6 +142,7 @@ def retryable(exc):
             "bitsandbytes is not available",
             "driver version",
             "no kernel image",
+            "cublaslt ran into an error",
             "not currently implemented for the mps",
             "bfloat16 is not supported",
         )

@@ -28,7 +28,7 @@ import { markBackground, optimized, postProcess } from './svgPostProcess'
 export const notify = (notice: string) => useApp.getState().set({ notice })
 export const report = (e: unknown) => notify(errorText(e))
 export const beginSnip = () => {
-  if (desktop) void invoke('begin_snip').catch(report)
+  if (desktop) void invoke('begin_snip', { hideMain: true }).catch(report)
   else notify('请在桌面程序中使用截图转矢量。')
 }
 export async function refresh() {
@@ -42,6 +42,7 @@ export async function refresh() {
 export async function initialize() {
   const a = useApp.getState()
   if (desktop) {
+    useSettings.getState().set({ closeToTray: await invoke<boolean>('get_close_to_tray') })
     const probe = await invoke<Probe>('probe_runtime')
     a.set({ probe })
     if (!probe.runtime_ready) {

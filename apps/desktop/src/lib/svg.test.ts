@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+import { thumbnail } from '../api/local'
 import { buildRenderablePartialSvg as partial, parseSvg, safeSvg } from './svgStreamParser'
 import { markBackground, postProcess, optimized } from './svgPostProcess'
 import {
@@ -29,6 +30,76 @@ const meta: Meta = {
 }
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 20 1024 1024"><defs><linearGradient id="g"><stop offset="0"/></linearGradient></defs><g id="base"><path fill="#fff" d="M10 20h1024v1024h-1024z"/></g><g transform="translate(2,4)"><path fill="#abc" d="M1 2h30v4z"/><text style="fill:rgb(170,187,204)">Hi<tspan>SVG</tspan></text></g></svg>'
+
+describe('连续编辑与历史缩略图', () => {
+  it('groups continuous edits, separates pauses and preserves redo', () => {
+    const clock = vi.spyOn(performance, 'now')
+    try {
+      const s = useCanvas.getState()
+      s.open({
+        id: 'drawing',
+        name: 'drawing',
+        source: '',
+        raw: svg,
+        crop: true,
+        strip: false,
+        meta,
+      })
+      const edit = (i: number, group: string) =>
+        s.edit((root) => root.setAttribute('data-test', String(i)), group)
+      for (let i = 0; i < 100; i++) {
+        clock.mockReturnValue(i * 20)
+        edit(i, 'fill:1')
+      }
+      expect(useCanvas.getState().past).toEqual([svg])
+      const last = useCanvas.getState().raw
+      s.undo()
+      expect(useCanvas.getState().raw).toBe(svg)
+      s.redo()
+      expect(useCanvas.getState().raw).toBe(last)
+      edit(100, 'text:1')
+      edit(101, 'text:1')
+      clock.mockReturnValue(2900)
+      edit(102, 'text:1')
+      edit(103, 'text:2')
+      s.endEdit()
+      edit(104, 'text:2')
+      expect(useCanvas.getState().past).toHaveLength(5)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+  it('shares in-flight and completed thumbnails, and retries failed decodes', async () => {
+    const decode = vi.fn().mockResolvedValue(undefined)
+    const drawImage = vi.fn()
+    vi.stubGlobal(
+      'Image',
+      class {
+        width = 32
+        height = 32
+        decode = decode
+      },
+    )
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage,
+    } as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('thumbnail')
+    try {
+      const first = thumbnail('test:one')
+      expect(thumbnail('test:one')).toBe(first)
+      await first
+      expect(await thumbnail('test:one')).toBe('thumbnail')
+      expect(decode).toHaveBeenCalledTimes(1)
+      decode.mockRejectedValueOnce(new Error('decode failed'))
+      await expect(thumbnail('test:two')).rejects.toThrow('decode failed')
+      expect(await thumbnail('test:two')).toBe('thumbnail')
+      expect(drawImage).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
+  })
+})
 describe('流式 SVG', () => {
   it('closes complete tags and ignores quoted > and partial attributes', () => {
     expect(partial('pending')).toBeNull()

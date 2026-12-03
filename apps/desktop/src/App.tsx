@@ -129,10 +129,12 @@ export default function App() {
   }, [])
   useEffect(() => {
     if (!c.raw || !c.id || a.busy) return
+    let current = true
     const t = setTimeout(() => {
       void thumbnail(c.source)
-        .then((tn) =>
-          saveHistory({
+        .then((tn) => {
+          if (!current) return
+          return saveHistory({
             id: c.id,
             name: c.name,
             source: c.source,
@@ -142,12 +144,15 @@ export default function App() {
             strip: c.strip,
             date: new Date().toISOString(),
             thumbnail: tn,
-          }),
-        )
+          })
+        })
         .catch(report)
-    }, 400)
-    return () => clearTimeout(t)
-  }, [c.id, c.raw, c.source, c.crop, c.strip, a.busy])
+    }, 650)
+    return () => {
+      current = false
+      clearTimeout(t)
+    }
+  }, [c.id, c.name, c.raw, c.meta, c.source, c.crop, c.strip, a.busy])
   useEffect(() => {
     if (!a.notice) return
     const t = setTimeout(() => useApp.getState().set({ notice: '' }), 8000)

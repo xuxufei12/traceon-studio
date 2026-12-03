@@ -126,7 +126,7 @@ export function ModelControls({ onBusy }: { onBusy: (v: boolean) => void }) {
   )
 }
 export function ModelManagerModal() {
-  const { health, set, busy: generating } = useApp(),
+  const { health, model, set, busy: generating } = useApp(),
     [busy, setBusy] = useState(false)
   const [releasing, setReleasing] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -167,6 +167,33 @@ export function ModelManagerModal() {
         <p className="hint" role="status">
           {feedback}
         </p>
+      )}
+      {model && (
+        <div className="runtime-row">
+          <span title={model.cache_dir}>
+            旧版量化缓存 · {(model.quant_cache_bytes / 2 ** 30).toFixed(2)} GiB
+            <small className="path">{model.cache_dir}</small>
+          </span>
+          <button
+            disabled={!model.quant_cache_bytes || busy || generating || releasing}
+            onClick={async () => {
+              setReleasing(true)
+              try {
+                const result = await api<{ freed_bytes: number }>('/models/clear-cache', {})
+                await refresh()
+                setFeedback(
+                  '已清理 ' + (result.freed_bytes / 2 ** 30).toFixed(2) + ' GiB 量化缓存。',
+                )
+              } catch (e) {
+                setFeedback(errorText(e))
+              } finally {
+                setReleasing(false)
+              }
+            }}
+          >
+            清理缓存
+          </button>
+        </div>
       )}
     </Modal>
   )

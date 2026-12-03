@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from fastapi.responses import Response
 
 
-async def transcode_video(request, upload, target, root):
+async def transcode_video(request, upload, target, root, max_duration):
     import imageio_ffmpeg
 
     other = "webm" if target == "mp4" else "mov"
@@ -31,6 +31,8 @@ async def transcode_video(request, upload, target, root):
             [
                 "-c:v",
                 "libx264",
+                "-vf",
+                "pad=ceil(iw/2)*2:ceil(ih/2)*2",
                 "-pix_fmt",
                 "yuv420p",
                 "-preset",
@@ -67,7 +69,7 @@ async def transcode_video(request, upload, target, root):
             "0:v:0",
             "-an",
             "-t",
-            "15",
+            str(max_duration),
             "-r",
             "30",
             *codec,

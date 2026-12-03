@@ -70,6 +70,8 @@ def main():
             decode_tps=round((count - 1) / max(0.01, end - first), 2) if first else 0,
             repaired=repaired,
             vision_device=str(next(engine.model.model.sam_model.parameters()).device),
+            vision_dtype=str(next(engine.model.model.sam_model.parameters()).dtype),
+            decoder_compute_dtype=str(engine.dtype),
             decoder_device=str(next(engine.model.model.layers[0].parameters()).device),
             peak_mib=round(torch.cuda.max_memory_allocated() / 2**20)
             if device == "cuda"

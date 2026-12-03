@@ -61,7 +61,7 @@ export function LocalSetupWizard() {
               <b>{hw.gpu_name || hw.arch}</b>
               <small>
                 {hw.ram_gb.toFixed(1)} GB 内存
-                {hw.vram_gb > 0 ? ' · ' + hw.vram_gb + ' GB 显存' : ''} · 推荐{' '}
+                {hw.vram_gb > 0 ? ' · ' + hw.vram_gb.toFixed(2) + ' GiB 显存' : ''} · 推荐{' '}
                 {hw.recommended_device.toUpperCase()} / {hw.recommended_precision.toUpperCase()}
               </small>
             </span>

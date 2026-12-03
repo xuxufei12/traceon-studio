@@ -38,18 +38,27 @@ export function SnipOverlay() {
       }}
       onPointerUp={(e) => {
         if (!start || !frame) return
+        const rect = e.currentTarget.getBoundingClientRect()
         const b = bounds(start, { x: e.clientX, y: e.clientY }),
-          sx = frame.width / innerWidth,
-          sy = frame.height / innerHeight
+          sx = frame.width / rect.width,
+          sy = frame.height / rect.height
         if (b.width < 2 || b.height < 2) {
           void invoke('cancel_snip')
           return
         }
+        const x = Math.max(0, Math.round((b.left - rect.left) * sx))
+        const y = Math.max(0, Math.round((b.top - rect.top) * sy))
         void invoke('finish_snip', {
-          x: Math.round(b.left * sx),
-          y: Math.round(b.top * sy),
-          width: Math.round(b.width * sx),
-          height: Math.round(b.height * sy),
+          x,
+          y,
+          width: Math.max(
+            0,
+            Math.min(frame.width, Math.round((b.left + b.width - rect.left) * sx)) - x,
+          ),
+          height: Math.max(
+            0,
+            Math.min(frame.height, Math.round((b.top + b.height - rect.top) * sy)) - y,
+          ),
         }).catch((e) => setError(String(e)))
         setStart(null)
       }}

@@ -38,6 +38,8 @@ export type ModelStatus = {
   path: string
   default_path: string
   size_bytes: number
+  cache_dir: string
+  quant_cache_bytes: number
   missing_files: string[]
   download: DownloadProgress
 }

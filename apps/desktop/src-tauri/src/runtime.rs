@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -22,13 +23,41 @@ pub fn command(name: impl AsRef<std::ffi::OsStr>) -> Command {
     }
     cmd
 }
+fn portable_root(folder: &Path, marker: &str) -> PathBuf {
+    let line = marker.trim();
+    let path = line
+        .strip_prefix("relative=")
+        .map(str::trim)
+        .or_else(|| (!line.chars().any(char::is_whitespace)).then_some(line))
+        .unwrap_or("");
+    let rel = Path::new(path);
+    if path.is_empty()
+        || line.lines().count() != 1
+        || path.contains([':', '\0'])
+        || path.starts_with(['/', '\\'])
+        || rel.has_root()
+    {
+        return folder.join("data");
+    }
+    let mut out = folder.to_path_buf();
+    for part in rel.components() {
+        match part {
+            std::path::Component::Normal(s) => out.push(s),
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::CurDir => (),
+            _ => return folder.join("data"),
+        }
+    }
+    out
+}
 pub fn data_root() -> Result<PathBuf> {
     let portable = env::current_exe().ok().and_then(|exe| {
         let folder = exe.parent()?;
-        folder
-            .join("traceon-portable.flag")
-            .is_file()
-            .then(|| folder.join("../../data"))
+        let flag = folder.join("traceon-portable.flag");
+        flag.is_file()
+            .then(|| portable_root(folder, &fs::read_to_string(flag).unwrap_or_default()))
     });
     let default_dir = dirs::data_local_dir()
         .ok_or("找不到应用数据目录")?
@@ -81,6 +110,19 @@ pub struct Probe {
     can_choose_dir: bool,
     default_max_tokens: u32,
 }
+fn cuda_precision(vram_gb: f64, compute_capability: f64) -> &'static str {
+    if vram_gb >= 11.5 {
+        if compute_capability >= 8. {
+            "bf16"
+        } else {
+            "fp16"
+        }
+    } else if vram_gb >= 9.5 {
+        "int8"
+    } else {
+        "int4"
+    }
+}
 #[tauri::command]
 pub fn probe_runtime() -> Result<Probe> {
     let root = data_root()?;
@@ -109,10 +151,8 @@ pub fn probe_runtime() -> Result<Probe> {
         .next()
         .and_then(|s| s.parse::<f64>().ok())
         .unwrap_or_default();
-    let (dev, precision) = if vram >= 12. {
-        ("cuda", if cc >= 8. { "bf16" } else { "fp16" })
-    } else if vram > 0. {
-        ("cuda", "int4")
+    let (dev, precision) = if vram > 0. {
+        ("cuda", cuda_precision(vram, cc))
     } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         let major = command("sw_vers")
             .arg("-productVersion")
@@ -194,8 +234,27 @@ pub fn set_data_directory(path: PathBuf) -> Result<Probe> {
 }
 #[derive(Default)]
 pub struct Installer(pub AtomicBool);
-fn run_uv(app: &AppHandle, uv: &Path, root: &Path, args: &[&str], step: u8) -> Result<()> {
-    let mut child = command(uv)
+fn run_uv(
+    app: &AppHandle,
+    uv: &Path,
+    root: &Path,
+    args: &[&str],
+    step: u8,
+    py_mirror: Option<&str>,
+) -> Result<()> {
+    let downloading_python = args.first() == Some(&"python");
+    let mut cmd = command(uv);
+    if downloading_python {
+        cmd.env("UV_HTTP_TIMEOUT", "25")
+            .env("UV_HTTP_CONNECT_TIMEOUT", "10")
+            .env("UV_HTTP_RETRIES", "1");
+        if let Some(url) = py_mirror {
+            cmd.env("UV_PYTHON_INSTALL_MIRROR", url);
+        } else {
+            cmd.env_remove("UV_PYTHON_INSTALL_MIRROR");
+        }
+    }
+    let mut child = cmd
         .args(args)
         .env("UV_PYTHON_INSTALL_DIR", root.join("python"))
         .env("UV_CACHE_DIR", root.join("cache/uv"))
@@ -223,7 +282,21 @@ fn run_uv(app: &AppHandle, uv: &Path, root: &Path, args: &[&str], step: u8) -> R
     };
     let a = read(Box::new(stdout), app.clone());
     let b = read(Box::new(stderr), app.clone());
-    let status = child.wait().map_err(err)?;
+    let status = if downloading_python {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
+            if let Some(status) = child.try_wait().map_err(err)? {
+                break status;
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                break child.wait().map_err(err)?;
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+    } else {
+        child.wait().map_err(err)?
+    };
     let _ = a.join();
     let _ = b.join();
     if status.success() {
@@ -250,13 +323,43 @@ pub async fn install_runtime(app: AppHandle, mirror: String) -> Result<()> {
                 _ => "https://pypi.org/simple",
             };
             if !py.is_file() {
-                run_uv(
-                    &app,
-                    &uv,
-                    &root,
-                    &["python", "install", "3.12", "--no-bin"],
-                    1,
-                )?;
+                const PYTHON_MIRROR: &str =
+                    "https://mirror.nju.edu.cn/github-release/astral-sh/python-build-standalone";
+                let configured = env::var("UV_PYTHON_INSTALL_MIRROR").ok();
+                let domestic = matches!(mirror.as_str(), "tsinghua" | "aliyun");
+                let url = configured
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .or(domestic.then_some(PYTHON_MIRROR));
+                let install = |url| {
+                    run_uv(
+                        &app,
+                        &uv,
+                        &root,
+                        &["python", "install", "3.12", "--no-bin"],
+                        1,
+                        url,
+                    )
+                };
+                if let Err(error) = install(url) {
+                    if url.is_none() {
+                        return Err(format!(
+                            "{error} 可切换国内镜像或设置 UV_PYTHON_INSTALL_MIRROR 后重试。"
+                        ));
+                    }
+                    let _ = app.emit_to(
+                        "main",
+                        "runtime-log",
+                        serde_json::json!({
+                            "step": 1, "line": "Python 镜像未返回可用版本，正在重试 Astral 官方源。"
+                        }),
+                    );
+                    install(None).map_err(|e| {
+                        format!(
+                            "{e} 可设置 UV_PYTHON_INSTALL_MIRROR 为可用镜像，或更换网络后重试。"
+                        )
+                    })?;
+                }
                 run_uv(
                     &app,
                     &uv,
@@ -269,6 +372,7 @@ pub async fn install_runtime(app: AppHandle, mirror: String) -> Result<()> {
                         &root.join("runtime").to_string_lossy(),
                     ],
                     1,
+                    None,
                 )?;
             }
             let hardware = probe_runtime()?;
@@ -282,11 +386,17 @@ pub async fn install_runtime(app: AppHandle, mirror: String) -> Result<()> {
             } else {
                 idx
             };
-            let (torch, vision) = if intel {
+            let (torch, vision) = if cuda {
+                ("torch==2.6.0+cu126", "torchvision==0.21.0+cu126")
+            } else if intel {
                 ("torch==2.2.2", "torchvision==0.17.2")
             } else {
                 ("torch==2.6.0", "torchvision==0.21.0")
             };
+            let ready = root.join("runtime/.traceon-ready");
+            if ready.exists() {
+                fs::remove_file(&ready).map_err(err)?;
+            }
             run_uv(
                 &app,
                 &uv,
@@ -302,6 +412,7 @@ pub async fn install_runtime(app: AppHandle, mirror: String) -> Result<()> {
                     vision,
                 ],
                 2,
+                None,
             )?;
             let req = res.join("sidecar/requirements-base.txt");
             let req = req.to_string_lossy();
@@ -318,17 +429,86 @@ pub async fn install_runtime(app: AppHandle, mirror: String) -> Result<()> {
                 vision,
             ];
             if cuda {
-                args.push("bitsandbytes==0.45.5")
+                // uv prioritizes extra indexes over the default. Search the chosen
+                // mirror first, then the official CUDA wheel index for exact pins.
+                args.extend([
+                    "--extra-index-url",
+                    idx,
+                    "--extra-index-url",
+                    torch_source,
+                    "--index-strategy",
+                    "unsafe-first-match",
+                    "bitsandbytes==0.45.5",
+                ])
             }
             if intel {
                 args.push("numpy<2")
             }
-            run_uv(&app, &uv, &root, &args, 3)?;
-            fs::write(root.join("runtime/.traceon-ready"), "1.0.0").map_err(err)
+            run_uv(&app, &uv, &root, &args, 3, None)?;
+            if cuda {
+                let check = command(py.as_ref())
+                    .args([
+                        "-c",
+                        concat!(
+                            "import torch, torchvision; assert torch.cuda.is_available(); ",
+                            "assert torch.__version__ == '2.6.0+cu126'; ",
+                            "assert torchvision.__version__ == '0.21.0+cu126'"
+                        ),
+                    ])
+                    .output()
+                    .map_err(err)?;
+                if !check.status.success() {
+                    return Err(format!(
+                        "CUDA 运行验证失败。请检查 NVIDIA 驱动后重试。{}",
+                        String::from_utf8_lossy(&check.stderr)
+                    ));
+                }
+            }
+            fs::write(ready, "1.0.0").map_err(err)
         })();
         state.0.store(false, Ordering::Release);
         result
     })
     .await
     .map_err(err)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn portable_paths_are_explicit() {
+        let folder = Path::new("project/release/windows-x64");
+        for marker in [
+            "",
+            "Use the project data directory two levels above this executable.",
+            "relative=/bad",
+            "relative=C:\\bad",
+            "relative=..\nrelative=bad",
+        ] {
+            assert_eq!(portable_root(folder, marker), folder.join("data"));
+        }
+        assert_eq!(
+            portable_root(folder, "relative=./data\r\n"),
+            folder.join("data")
+        );
+        assert_eq!(
+            portable_root(folder, "relative=../../data"),
+            Path::new("project/data")
+        );
+    }
+    #[test]
+    fn cuda_vram_boundaries() {
+        for (mb, expected) in [
+            (9727., "int4"),
+            (9728., "int8"),
+            (11264., "int8"),
+            (11775., "int8"),
+            (11776., "bf16"),
+            (12282., "bf16"),
+        ] {
+            assert_eq!(cuda_precision(mb / 1024., 8.9), expected);
+        }
+        assert_eq!(cuda_precision(11.5, 7.5), "fp16");
+    }
 }
