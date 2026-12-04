@@ -6,12 +6,14 @@
 
 **把任意位图与屏幕截图，在自己的电脑上离线重绘为分层、可编辑的矢量 SVG。**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-0A84FF.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20macOS-1D1D1F.svg)](#-立即下载)
-[![Model](https://img.shields.io/badge/Model-Baidu%20Unlimited--SVG-30D158.svg)](https://github.com/baidu/Unlimited-SVG)
-[![Offline](https://img.shields.io/badge/Privacy-100%25%20%E6%9C%AC%E5%9C%B0%E7%A6%BB%E7%BA%BF-5856D6.svg)](#-核心功能)
+**简体中文** · [English](README_EN.md)
 
-[立即下载](#-立即下载) · [核心功能](#-核心功能) · [适用场景](#-适用场景) · [三步上手](#-三步上手) · [English](#english)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0A84FF.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20macOS-1D1D1F.svg)](#download)
+[![Model](https://img.shields.io/badge/Model-Baidu%20Unlimited--SVG-30D158.svg)](https://github.com/baidu/Unlimited-SVG)
+[![Offline](https://img.shields.io/badge/Privacy-100%25%20%E6%9C%AC%E5%9C%B0%E7%A6%BB%E7%BA%BF-5856D6.svg)](#features)
+
+[立即下载](#download) · [适用场景](#use-cases) · [核心功能](#features) · [三步上手](#quick-start)
 
 <br />
 
@@ -35,6 +37,8 @@
 
 ---
 
+<a id="use-cases"></a>
+
 ## 🎯 适用场景
 
 | 场景 | 你能用它做什么 |
@@ -45,6 +49,8 @@
 | **🎨 UI、Logo 与艺术插画** | 把网页/App 截图、AI 生成的位图 Logo 与插画一键转为可分层改色的矢量源文件，直接粘贴进 Figma / Illustrator。 |
 
 ---
+
+<a id="features"></a>
 
 ## ✨ 核心功能
 
@@ -74,6 +80,8 @@
 
 ---
 
+<a id="download"></a>
+
 ## 📥 立即下载
 
 ### Windows x64（v1.0.0）
@@ -91,6 +99,8 @@
 > `帮我从这个 GitHub 链接下载最新版 Windows 安装包：https://github.com/xuxufei12/traceon-studio`
 
 ---
+
+<a id="quick-start"></a>
 
 ## 🚀 三步上手
 
@@ -151,21 +161,6 @@ npm run desktop:build
 ```
 
 </details>
-
----
-
-## English
-
-**TraceOn Studio** is an open-source, 100% local desktop app that redraws raster images and screen captures into clean, layered, editable SVGs—powered by [Baidu Unlimited-SVG](https://github.com/baidu/Unlimited-SVG).
-
-### Highlights
-- **Snip-to-SVG & Paste Anywhere**: Press `Alt+Shift+V` (Windows) or `Cmd+Shift+V` (macOS) to capture any region of your screen and paste editable vector layers straight into Figma, Illustrator, Sketch, or Excalidraw.
-- **Live Stroke-by-Stroke Preview**: Watch vectors draw layer by layer in real time, with three smart presets (**Precise** for UI/CAD/diagrams, **Balanced** for icons/illustrations, **Artistic** for photos), automatic crop/un-padding, and one-click background removal.
-- **Semantic Vector Editing**: Inspect and reorder the layer tree (with 50-step undo/redo), fix text and swap fonts inline, and recolor the entire artwork from the extracted color palette.
-- **Reveal & Stroke Animations + Pro Exports**: Generate step-by-step drawing animations (animated SVG, GIF, MP4, WebM), or export SVGO-optimized SVG, 1×–8× transparent PNG, vector PDF, React TSX, Vue SFC, and batch folders.
-- **Private & Offline-First**: Runs entirely on your own GPU (auto-adapting across BF16, INT8/INT4, Apple MPS) or CPU with zero cloud uploads and zero API fees.
-
-👉 **[Download Windows x64 Release](https://github.com/xuxufei12/traceon-studio/releases/latest)**
 
 ---
 
