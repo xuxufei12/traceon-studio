@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 import shutil
 from pathlib import Path, PureWindowsPath
 
@@ -10,6 +11,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def stage(build, output, relative_data="./data"):
     build, output = Path(build).resolve(), Path(output).resolve()
+    config_path = ROOT / "apps/desktop/src-tauri/tauri.conf.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    package = f"{config['productName']}_{config['version']}_x64"
+    bundles = []
+    for subdir, pattern in (
+        ("msi", package + "_*.msi"),
+        ("nsis", package + "-setup.exe"),
+    ):
+        matches = list((build / "bundle" / subdir).glob(pattern))
+        if len(matches) != 1:
+            raise RuntimeError(
+                f"Expected one {subdir} installer matching {pattern}, found {len(matches)}"
+            )
+        bundles.append(matches[0])
     portable, installers = output / "windows-x64", output / "installers"
     portable.mkdir(parents=True, exist_ok=True)
     installers.mkdir(parents=True, exist_ok=True)
@@ -27,12 +42,9 @@ def stage(build, output, relative_data="./data"):
         encoding="utf-8",
     )
     artifacts = [exe]
-    for sub, pattern in (("msi", "*.msi"), ("nsis", "*.exe")):
-        found = list((build / "bundle" / sub).glob(pattern))
-        if len(found) != 1:
-            raise RuntimeError(f"Expected one {sub} installer, found {len(found)}")
-        dst = installers / found[0].name
-        shutil.copy2(found[0], dst)
+    for bundle in bundles:
+        dst = installers / bundle.name
+        shutil.copy2(bundle, dst)
         artifacts.append(dst)
     lines = []
     for dst in artifacts:

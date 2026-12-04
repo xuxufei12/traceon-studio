@@ -15,7 +15,7 @@ import { useBatch } from './store/batchStore'
 import { api, bitmapBlob, desktop, saveHistory, thumbnail } from './api/local'
 import { importFiles, initialize, report } from './lib/workflow'
 import { postProcess } from './lib/svgPostProcess'
-import { geometry, parseSvg } from './lib/svgStreamParser'
+import { drawingElements, parseSvg } from './lib/svgStreamParser'
 import type { Health } from './types'
 
 function useNarrowerThan(width: number) {
@@ -162,7 +162,7 @@ export default function App() {
     () => (a.busy ? a.partial : postProcess(c.raw, c.meta, c.crop, c.strip)),
     [a.busy, a.partial, c.raw, c.meta, c.crop, c.strip],
   )
-  const count = useMemo(() => (svg ? parseSvg(svg).querySelectorAll(geometry).length : 0), [svg])
+  const count = useMemo(() => (svg ? drawingElements(parseSvg(svg)).length : 0), [svg])
   const add = (files: File[]) => {
     if (useApp.getState().left === 'batch') {
       useBatch.getState().add(files)

@@ -72,7 +72,7 @@
 ### 🧩 语义级轻编辑：图层、文字、一键换色
 - **图层树管理**：画布与左侧图层树双向选中，支持隐藏/显示、删除、双击重命名、拖拽调整层级或移入分组，内置 **50 步撤销与重做**。
 - **文字极速校对**：自动提取图中全部文字节点，原地修正文字内容、位置、字号与颜色，支持**一键全局替换字体**。
-- **全图一键换色**：自动提取整张画布的填充与描边色板，点一下色块即可批量替换全图配色，轻松给 Logo 和插画换主题。
+- **全图一键换色** 自动提取填充色、描边色和渐变色标，点一下色块即可批量替换全图配色。
 
 ### 🎬 逐笔手绘生长动画 + 全生态多格式导出
 - **逐笔动画导出**：直接按作画顺序生成 **图层渐显** 或 **路径描边生长** 动画，支持自定义时长、背景与结尾停顿，一键导出 **动态 SVG（纯 CSS）、GIF、MP4、WebM**，轻松做出惊艳的 PPT 演示或作品展示动画。
@@ -88,19 +88,21 @@
 
 ## 📥 立即下载
 
-### Windows x64（v1.0.0）
+### Windows x64（v1.0.1）
 
 | 版本 | 说明 | 下载 |
 | --- | --- | --- |
-| **标准安装程序（推荐）** | 图形化一键安装，自动创建桌面快捷方式 | [下载 EXE 安装包](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/TraceOn-Studio-1.0.0-windows-x64-setup.exe) |
-| **便携免安装版** | 解压整个文件夹，双击 `TraceOn Studio.exe` 即可运行 | [下载便携 ZIP](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/TraceOn-Studio-1.0.0-windows-x64-portable.zip) |
-| **MSI 安装包** | 适合标准 Windows 安装器部署 | [下载 MSI](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/TraceOn-Studio-1.0.0-windows-x64.msi) |
+| **标准安装程序（推荐）** | 图形化一键安装，自动创建桌面快捷方式 | [下载 EXE 安装包](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.1/TraceOn-Studio-1.0.1-windows-x64-setup.exe) |
+| **便携免安装版** | 解压整个文件夹，双击 `TraceOn Studio.exe` 即可运行 | [下载便携 ZIP](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.1/TraceOn-Studio-1.0.1-windows-x64-portable.zip) |
+| **MSI 安装包** | 适合标准 Windows 安装器部署 | [下载 MSI](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.1/TraceOn-Studio-1.0.1-windows-x64.msi) |
 
 👉 查看全部历史版本与校验文件：[GitHub Releases](https://github.com/xuxufei12/traceon-studio/releases/latest)（macOS 版目前支持从源码构建 DMG，见文末开发者指南）
 
 > **💡 用 AI 助手一句话下载**  
 > 在 **豆包 PC 版** 或其他支持下载文件的 AI 助手聊天框里直接发送：  
 > `帮我从这个 GitHub 链接下载最新版 Windows 安装包：https://github.com/xuxufei12/traceon-studio`
+
+下载工具可从 GitHub 的发行信息中读取每个附件的下载地址和 SHA-256。[读取最新发行信息（JSON）](https://api.github.com/repos/xuxufei12/traceon-studio/releases/latest)
 
 ---
 
@@ -126,7 +128,7 @@
 
 - **关闭与托盘**：关闭主窗口默认退出程序并立即释放模型内存；如需常驻后台随时截图，可在 **设置** 中开启「关闭窗口时最小化到托盘」。
 - **自定义快捷键**：默认截图快捷键为 `Alt+Shift+V`（macOS 为 `Cmd+Shift+V`），可在 **设置** 中自由修改或开关自动复制。
-- **文件完整性校验**：所有发行文件均附带 [SHA256SUMS.txt](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/SHA256SUMS.txt)。安装包为开源社区构建，如 Windows 首次弹出未知发布者提示，核对校验值无误后点「仍要运行」即可。
+- **文件完整性校验** 本版 Windows 程序尚未签名。可用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 核对下载文件，再自行决定是否打开。[SHA256SUMS.txt](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.1/SHA256SUMS.txt)
 
 </details>
 

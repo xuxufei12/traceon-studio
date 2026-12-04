@@ -464,7 +464,7 @@ pub async fn install_runtime(app: AppHandle, mirror: String) -> Result<()> {
                     ));
                 }
             }
-            fs::write(ready, "1.0.0").map_err(err)
+            fs::write(ready, env!("CARGO_PKG_VERSION")).map_err(err)
         })();
         state.0.store(false, Ordering::Release);
         result

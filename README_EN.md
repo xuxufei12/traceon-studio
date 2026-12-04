@@ -72,7 +72,7 @@ Switch effortlessly between **Vector Canvas**, **Split-Screen Slider**, **Opacit
 ### 🧩 Built-In Semantic Vector Editor
 - **Layer Tree**: Two-way selection between canvas and layers, visibility toggle, delete, double-click rename, drag-and-drop reordering and grouping, plus **50-step Undo / Redo**.
 - **Inline Text Editor**: Lists every text element in one place—fix typos, adjust position, size, and color, or swap fonts across the entire graphic in one click.
-- **One-Click Global Recolor**: Extracts every fill and stroke color into a palette so you can retheme logos and illustrations instantly.
+- **One-Click Global Recolor** collects fills, strokes and gradient stop colors in one palette. Select a swatch to replace matching colors throughout the drawing.
 
 ### 🎬 Drawing Animations & Full Export Suite
 - **Step-by-Step Drawing Animations**: Turn the natural drawing order into **Layer Reveal** or **Stroke Draw** animations with customizable duration, background, and end hold—export as **self-contained Animated SVG (CSS), GIF, MP4, or WebM**.
@@ -88,19 +88,21 @@ Switch effortlessly between **Vector Canvas**, **Split-Screen Slider**, **Opacit
 
 ## 📥 Download
 
-### Windows x64 (v1.0.0)
+### Windows x64 (v1.0.1)
 
 | Package | Description | Link |
 | --- | --- | --- |
-| **Installer EXE (Recommended)** | Guided setup with Start Menu & desktop shortcut | [Download EXE Setup](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/TraceOn-Studio-1.0.0-windows-x64-setup.exe) |
-| **Portable ZIP** | Extract the full folder and run `TraceOn Studio.exe` | [Download Portable ZIP](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/TraceOn-Studio-1.0.0-windows-x64-portable.zip) |
-| **MSI Package** | Standard Windows Installer package | [Download MSI](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/TraceOn-Studio-1.0.0-windows-x64.msi) |
+| **Installer EXE (Recommended)** | Guided setup with Start Menu & desktop shortcut | [Download EXE Setup](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.1/TraceOn-Studio-1.0.1-windows-x64-setup.exe) |
+| **Portable ZIP** | Extract the full folder and run `TraceOn Studio.exe` | [Download Portable ZIP](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.1/TraceOn-Studio-1.0.1-windows-x64-portable.zip) |
+| **MSI Package** | Standard Windows Installer package | [Download MSI](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.1/TraceOn-Studio-1.0.1-windows-x64.msi) |
 
 👉 Browse all releases & checksums: [GitHub Releases](https://github.com/xuxufei12/traceon-studio/releases/latest) *(macOS DMG can be built from source—see the developer section below)*
 
 > **💡 Download via AI Assistant**  
 > You can also paste this repo link into **Doubao PC** or any download-capable AI assistant:  
 > `Download the latest Windows installer from https://github.com/xuxufei12/traceon-studio`
+
+Download tools can read the URL and SHA-256 digest of each attachment from GitHub. [Latest release metadata (JSON)](https://api.github.com/repos/xuxufei12/traceon-studio/releases/latest)
 
 ---
 
@@ -126,7 +128,7 @@ Switch effortlessly between **Vector Canvas**, **Split-Screen Slider**, **Opacit
 
 - **Close & Tray Behavior**: Closing the main window exits the app and frees model memory by default. To keep TraceOn running in the background for instant snips, enable **Minimize to tray on close** in **Settings**.
 - **Custom Shortcuts**: Customize the global capture hotkey (`Alt+Shift+V` on Windows, `Cmd+Shift+V` on macOS) or toggle auto-copy anytime in **Settings**.
-- **Checksum Verification**: Every release ships with [SHA256SUMS.txt](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.0-windows.1/SHA256SUMS.txt). Because builds are community-published open source, if Windows shows an unrecognized publisher prompt on first launch, verify the SHA-256 hash and click **Run anyway**.
+- **Checksum verification** is available for all three downloads. This Windows release is unsigned. Compare the file's SHA-256 digest with the release manifest before deciding whether to open it. [SHA256SUMS.txt](https://github.com/xuxufei12/traceon-studio/releases/download/v1.0.1/SHA256SUMS.txt)
 
 </details>
 

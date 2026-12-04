@@ -326,7 +326,7 @@ export function RightInspector({ svg }: { svg: string }) {
           <>
             <h2 className="inside-heading">全图配色</h2>
             <PaletteRows colors={colors} />
-            {!colors.length && <p className="hint">完成绘制后可替换填充和描边颜色。</p>}
+            {!colors.length && <p className="hint">完成绘制后可替换填充色、描边色和渐变色标。</p>}
           </>
         ) : (
           <>

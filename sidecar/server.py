@@ -179,7 +179,7 @@ def create_app(root, secret, mock=False, *, idle_clock=time.monotonic, idle_poll
                 used = torch.mps.current_allocated_memory() / 2**20
         return dict(
             status="ok",
-            version="1.0.0",
+            version="1.0.1",
             local_video=find_spec("imageio_ffmpeg") is not None,
             device="mock"
             if mock

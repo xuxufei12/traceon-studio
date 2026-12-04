@@ -1,7 +1,7 @@
 import { GIFEncoder, quantize, applyPalette } from 'gifenc'
 import type { AnimationOptions } from '../types'
 import { cleanSvg } from './svgPostProcess'
-import { parseSvg, serialize, NS, geometry } from './svgStreamParser'
+import { drawingElements, parseSvg, readViewBox, serialize, NS } from './svgStreamParser'
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const percent = (v: number) => (v * 100).toFixed(5) + '%'
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -15,22 +15,16 @@ type Step = {
 }
 export function createAnimation(svg: string, opt: AnimationOptions) {
   const root = parseSvg(cleanSvg(svg))
-  const bounds = (root.getAttribute('viewBox') || '').split(/[ ,]+/).map(Number)
-  const [x, y, w, h] =
-    bounds.length === 4
-      ? bounds
-      : [
-          0,
-          0,
-          parseFloat(root.getAttribute('width') || '512'),
-          parseFloat(root.getAttribute('height') || '512'),
-        ]
+  const [x, y, w, h] = readViewBox(root) ?? [
+    0,
+    0,
+    parseFloat(root.getAttribute('width') || '512'),
+    parseFloat(root.getAttribute('height') || '512'),
+  ]
   root.setAttribute('viewBox', [x, y, w, h].join(' '))
   root.setAttribute('width', String(w))
   root.setAttribute('height', String(h))
-  const drawing = Array.from(root.querySelectorAll<SVGElement>(geometry)).filter(
-    (e) => !e.closest('defs,mask,clipPath,pattern,marker,symbol'),
-  )
+  const drawing = drawingElements(root)
   const total = opt.duration + (opt.hold ? 1.5 : 0)
   if (opt.background !== 'transparent') {
     const bg = document.createElementNS(NS, 'rect')
@@ -66,7 +60,7 @@ export function createAnimation(svg: string, opt: AnimationOptions) {
     const start = drawing.length <= 1 ? 0 : (i / (drawing.length - 1)) * (opt.duration - win)
     let pen: SVGElement | null = null,
       length = 1
-    if (opt.mode === 'stroke' && el.localName !== 'text') {
+    if (opt.mode === 'stroke' && el.localName !== 'text' && el.localName !== 'use') {
       try {
         length = Math.max(1, (el as SVGGeometryElement).getTotalLength())
       } catch {

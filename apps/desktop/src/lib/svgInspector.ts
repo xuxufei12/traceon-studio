@@ -1,9 +1,8 @@
-import { geometry, parseSvg, serialize } from './svgStreamParser'
+import { drawingElements, geometry, parseSvg, serialize } from './svgStreamParser'
 import type { Layer } from '../types'
-const visible = geometry + ',g,tspan,use'
-const resources = 'defs,clipPath,mask,pattern,marker,symbol'
+const visible = geometry + ',g,tspan'
 export function nodes(root: Element) {
-  return Array.from(root.querySelectorAll<SVGElement>(visible)).filter((n) => !n.closest(resources))
+  return drawingElements(root, visible)
 }
 export function identify(svg: string) {
   const root = parseSvg(svg)
@@ -111,7 +110,7 @@ export function normalizeColor(value: string): string | null {
 }
 function paint(root: Element, visit: (hex: string, replace: (color: string) => void) => void) {
   for (const n of [root, ...root.querySelectorAll('*')] as SVGElement[]) {
-    for (const prop of ['fill', 'stroke']) {
+    for (const prop of ['fill', 'stroke', 'stop-color']) {
       const attr = n.getAttribute(prop),
         inline = n.style?.getPropertyValue(prop)
       if (attr) {
@@ -120,7 +119,7 @@ function paint(root: Element, visit: (hex: string, replace: (color: string) => v
       }
       if (inline) {
         const hex = normalizeColor(inline)
-        if (hex) visit(hex, (c) => n.style.setProperty(prop, c))
+        if (hex) visit(hex, (c) => n.style.setProperty(prop, c, n.style.getPropertyPriority(prop)))
       }
     }
   }

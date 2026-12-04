@@ -9,7 +9,8 @@ import { useCanvas } from '../store/canvasStore'
 import { useApp } from '../store/appStore'
 import { samples, loadSample } from '../lib/samples'
 import { beginSnip, importFiles, report } from '../lib/workflow'
-import { cleanSvg } from '../lib/svgPostProcess'
+import { cleanSvg, hasModelPadding } from '../lib/svgPostProcess'
+import { readViewBox } from '../lib/svgStreamParser'
 import { StreamingBar } from './StreamingBar'
 
 const xmlColors = HighlightStyle.define([
@@ -152,13 +153,15 @@ export function CanvasViewport({
     )
   }, [svg, selected, zoom, mode, area, natural])
   const svgEl = svg ? new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement : null
-  const vb = svgEl?.getAttribute('viewBox')?.split(/[ ,]+/).map(Number)
+  const vb = svgEl && readViewBox(svgEl)
   const w = svgEl
     ? parseFloat(svgEl.getAttribute('width') || '') || vb?.[2] || 640
     : meta?.orig_width || natural[0]
   const h = svgEl
     ? parseFloat(svgEl.getAttribute('height') || '') || vb?.[3] || 420
     : meta?.orig_height || natural[1]
+  const padding =
+    svgEl && !crop && meta && hasModelPadding(vb?.[2] ?? w, vb?.[3] ?? h, meta) ? meta : null
   const fit = Math.min(Math.max(50, area[0] - 90) / w, Math.max(50, area[1] - 90) / h)
   const originalOnly = !svg
   const sample = (id: string, name: string) =>
@@ -213,17 +216,17 @@ export function CanvasViewport({
               {source && (mode !== 'vector' || originalOnly) && (
                 <div
                   className="reference"
-                  style={{ background: meta && !crop ? '#7f7f7f' : undefined }}
+                  style={{ background: padding ? '#7f7f7f' : undefined }}
                 >
                   <img
                     className="original"
                     style={
-                      meta && !crop
+                      padding
                         ? {
-                            left: (100 * meta.pad_left) / meta.canvas_size + '%',
-                            top: (100 * meta.pad_top) / meta.canvas_size + '%',
-                            width: (100 * meta.content_width) / meta.canvas_size + '%',
-                            height: (100 * meta.content_height) / meta.canvas_size + '%',
+                            left: (100 * padding.pad_left) / padding.canvas_size + '%',
+                            top: (100 * padding.pad_top) / padding.canvas_size + '%',
+                            width: (100 * padding.content_width) / padding.canvas_size + '%',
+                            height: (100 * padding.content_height) / padding.canvas_size + '%',
                           }
                         : {}
                     }

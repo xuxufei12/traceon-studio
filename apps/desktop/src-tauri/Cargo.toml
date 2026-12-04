@@ -1,6 +1,6 @@
 [package]
 name = "traceon-studio"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "Private, local bitmap-to-vector studio"
 license = "MIT"

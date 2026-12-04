@@ -1,11 +1,25 @@
 import DOMPurify from 'dompurify'
 export const NS = 'http://www.w3.org/2000/svg'
-export const geometry = 'path,rect,circle,ellipse,line,polygon,polyline,text'
+export const geometry = 'path,rect,circle,ellipse,line,polygon,polyline,text,use'
+const resources = 'defs,clipPath,mask,pattern,marker,symbol,filter,linearGradient,radialGradient'
+
+export function drawingElements(root: Element, selector = geometry) {
+  return Array.from(root.querySelectorAll<SVGElement>(selector)).filter((n) => !n.closest(resources))
+}
+
+export type ViewBox = [number, number, number, number]
+export function readViewBox(root: Element): ViewBox | null {
+  const values = root.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number)
+  return values?.length === 4 && values.every(Number.isFinite) && values[2] > 0 && values[3] > 0
+    ? (values as ViewBox)
+    : null
+}
+
 const tag =
   /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(\/?)([\w:.-]+)(?:[^>"'<]|"[^"]*"|'[^']*')*>/g
 const localReference = /^url\(\s*['"]?#[\w.:-]+['"]?\s*\)$/i
 const cssKeys = new Set(
-  'fill stroke color fill-opacity stroke-opacity opacity fill-rule clip-rule stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset stroke-miterlimit font-family font-size font-style font-weight text-anchor dominant-baseline display visibility stop-color stop-opacity clip-path mask filter paint-order vector-effect'.split(
+  'fill stroke color fill-opacity stroke-opacity opacity fill-rule clip-rule stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset stroke-miterlimit font-family font-size font-style font-weight text-anchor dominant-baseline display visibility stop-color stop-opacity clip-path mask filter marker-start marker-mid marker-end paint-order vector-effect'.split(
     ' ',
   ),
 )
@@ -30,8 +44,10 @@ export function safeSvg(svg: string): string | null {
     const input = parseSvg(svg)
     input.setAttribute('xmlns', NS)
     const clean = DOMPurify.sanitize(serialize(input), {
+      // Parse in the SVG namespace to preserve case-sensitive names such as feDropShadow.
+      NAMESPACE: NS,
       USE_PROFILES: { svg: true, svgFilters: true },
-      ADD_TAGS: ['use'],
+      ADD_TAGS: ['use', 'feDropShadow', 'marker'],
       ADD_ATTR: ['data-node-id', 'data-name', 'data-traceon-bg'],
       FORBID_TAGS: [
         'style',

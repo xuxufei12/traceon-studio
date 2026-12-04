@@ -1,20 +1,21 @@
 import type { Meta } from '../types'
-import { parseSvg, serialize } from './svgStreamParser'
+import { parseSvg, readViewBox, serialize, type ViewBox } from './svgStreamParser'
 import { normalizeColor } from './svgInspector'
 import { optimize } from 'svgo/dist/svgo.browser.js'
-type Box = [number, number, number, number]
-function viewBox(root: Element): Box {
-  const parsed = (root.getAttribute('viewBox') || '').trim().split(/[ ,]+/).map(Number)
-  return parsed.length === 4 && parsed.every(Number.isFinite) && parsed[2] > 0 && parsed[3] > 0
-    ? (parsed as Box)
-    : [
-        0,
-        0,
-        parseFloat(root.getAttribute('width') || '') || 2048,
-        parseFloat(root.getAttribute('height') || '') || 2048,
-      ]
+function sizeBox(root: Element): ViewBox {
+  return [
+    0,
+    0,
+    parseFloat(root.getAttribute('width') || '') || 2048,
+    parseFloat(root.getAttribute('height') || '') || 2048,
+  ]
 }
-function content(b: Box, m: Meta): Box {
+export function hasModelPadding(width: number, height: number, meta: Meta) {
+  const svgAspect = width / height
+  const origAspect = meta.orig_width / meta.orig_height
+  return Math.abs(svgAspect - 1) < 0.04 && Math.abs(origAspect - 1) >= 0.04
+}
+function content(b: ViewBox, m: Meta): ViewBox {
   return [
     b[0] + (b[2] * m.pad_left) / m.canvas_size,
     b[1] + (b[3] * m.pad_top) / m.canvas_size,
@@ -23,7 +24,7 @@ function content(b: Box, m: Meta): Box {
   ]
 }
 // Rectangle paths may use a relative moveto followed by implicit lineto coordinates.
-function pathRect(d: string): Box | null {
+function pathRect(d: string): ViewBox | null {
   if (/[^\s,\d.+\-eEMmLlHhVvZz]/.test(d)) return null
   const t = d.match(/[MLHVZmlhvz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g) || []
   let cmd = '',
@@ -63,14 +64,14 @@ function pathRect(d: string): Box | null {
     return null
   return [xs[0], ys[0], xs[1] - xs[0], ys[1] - ys[0]]
 }
-function background(n: SVGElement, full: Box, crop: Box) {
+function background(n: SVGElement, full: ViewBox, crop: ViewBox) {
   if (n.hasAttribute('transform') || n.hasAttribute('clip-path') || n.hasAttribute('mask'))
     return false
   const color = normalizeColor(n.style.fill || n.getAttribute('fill') || '')
   if (!color) return false
   const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16))
   if (!rgb.every((v) => Math.abs(v - 127) <= 18) && !rgb.every((v) => v >= 245)) return false
-  let rect: Box | null = null
+  let rect: ViewBox | null = null
   if (n.localName === 'rect') {
     if (parseFloat(n.getAttribute('rx') || '0') || parseFloat(n.getAttribute('ry') || '0'))
       return false
@@ -79,7 +80,7 @@ function background(n: SVGElement, full: Box, crop: Box) {
       return v.endsWith('%')
         ? (parseFloat(v) / 100) * full[2 + (i % 2)] + (i < 2 ? full[i] : 0)
         : Number(v)
-    }) as Box
+    }) as ViewBox
   } else if (n.localName === 'path') rect = pathRect(n.getAttribute('d') || '')
   if (!rect) return false
   const [x, y, w, h] = rect
@@ -92,8 +93,8 @@ function background(n: SVGElement, full: Box, crop: Box) {
 }
 export function markBackground(svg: string, meta: Meta | null) {
   const root = parseSvg(svg),
-    b = viewBox(root),
-    c = meta ? content(b, meta) : b
+    b = readViewBox(root) ?? sizeBox(root),
+    c = meta && hasModelPadding(b[2], b[3], meta) ? content(b, meta) : b
   Array.from(root.children)
     .filter((n) => !['defs', 'title', 'desc', 'metadata'].includes(n.localName))
     .slice(0, 3)
@@ -116,7 +117,14 @@ export function postProcess(svg: string, meta: Meta | null, crop: boolean, strip
   if (!svg) return ''
   const root = parseSvg(svg)
   if (meta && crop) {
-    root.setAttribute('viewBox', content(viewBox(root), meta).join(' '))
+    const original = readViewBox(root)
+    const box = original ?? sizeBox(root)
+    if (hasModelPadding(box[2], box[3], meta)) {
+      root.setAttribute('viewBox', content(box, meta).join(' '))
+    } else if (!original) {
+      // Keep width/height-only SVGs in their existing coordinate system when resizing.
+      root.setAttribute('viewBox', box.join(' '))
+    }
     root.setAttribute('width', String(meta.orig_width))
     root.setAttribute('height', String(meta.orig_height))
   }
