@@ -39,14 +39,18 @@ Powered by Baidu's open-source multimodal model **[Unlimited-SVG](https://github
 
 <a id="use-cases"></a>
 
-## 🎯 What It's Great For
+## 🎯 What You Can Use It For
 
-| Use Case | What You Can Do |
+| Use Case | What It Solves |
 | --- | --- |
-| **📐 Academic Papers & Diagrams** | Turn paper figures, system architectures, and flowcharts into infinitely sharp vectors with editable labels and fonts. |
-| **⚙️ Mechanical CAD & Technical Drawings** | Faithfully preserve thin engineering strokes, cross-sections, and callouts—ready for print-grade vector PDF export. |
-| **🏠 Architectural Floor Plans** | Separate walls, furniture, and annotations cleanly into logical layers so moving foreground elements leaves no gaps. |
-| **🎨 UI, Logos & Illustrations** | Convert app screenshots and AI-generated raster logos or illustrations into layered, recolorable SVGs ready to paste into Figma or Illustrator. |
+| **✨ Last Mile for AI Art** | Turn raster logos, icons, stickers, and illustrations from Midjourney or Flux into layered, recolorable vector source files and print-ready PDFs. |
+| **📊 Slides, Reports & Whiteboard Notes** | Snap a whiteboard photo or web diagram—get crisp vectors in seconds, fix labels inline, recolor to your brand palette, or export reveal animations for keynote decks. |
+| **📐 Academic Papers & Research Figures** | Convert architecture diagrams, flowcharts, and charts into infinitely sharp vectors with editable labels and fonts, ready for LaTeX or journal vector PDFs. |
+| **🎨 UI Breakdown & Design Inspiration** | Capture any standout app card, dashboard, or web component with a global hotkey and paste clean vector layers straight into Figma, Illustrator, or Sketch. |
+| **💻 Frontend Icons & Components** | Vectorize raster icons and empty-state illustrations, optimize with SVGO, and copy production-ready **React (TSX), Vue SFC, or Data URI** snippets in one click. |
+| **⚙️ Mechanical CAD, Schematics & Floor Plans** | Faithfully reconstruct fine engineering strokes, cross-sections, callouts, and floor-plan walls with clean occlusion layers—ideal for digitizing legacy drawings. |
+| **🎬 Explainer Videos & Blog Animations** | No After Effects required—turn any static diagram or illustration into a **step-by-step hand-drawn MP4, GIF, or CSS Animated SVG** for videos, docs, and posts. |
+| **🖨️ Merch, Stickers & Ultra-Sharp Upscaling** | Convert hand-drawn sketches and emblems into crisp paths, strip solid backgrounds for instant transparency, and export up to 8× PNGs or print-ready PDFs for merch and laser cutting. |
 
 ---
 
